@@ -37,3 +37,32 @@
 - Fixed a real styling bug: `index.css` initially used shadcn HSL-triple tokens (`--primary`) while the Tailwind config and components referenced full-value `--color-*` tokens, which left color classes unresolved. Rewrote tokens to literal color values matching the original prototype.
 - Ran `npm run build`; result: built successfully (tsc + vite).
 - Wrote `web/verify.mjs` acceptance script and ran `node verify.mjs`; result: `Prototype verification passed.`
+
+## 2026-07-04 — 项目计划书
+
+- 现有规划分散在 task_plan.md / progress.md / findings.md / 迁移设计规格中，缺少统一的项目计划书。
+- 核对 `web/` 实际实现（组件、数据模型、依赖）与迁移规格一致，Phase 2 确认已完成。
+- 新建 `PROJECT_PLAN.md`：产品定位、目标用户、5 个功能模块、技术现状、已完成阶段、Phase 3 后续路线（3A 前端交互深化 / 3B 后端持久化 / 3C 真实 AI+RAG）、非目标、验证策略、相关文档索引。
+
+## 2026-07-04 — Next.js 15 迁移（Phase 3B 地基）
+
+- 目标确认：用户要的是完整、功能齐全的求职产品，而不仅是纯前端交互深化（3A），因此选择迁移到 Next.js App Router，为后端 API / 数据持久化 / 真实 AI 打地基。
+- 在 `app-next/` 新建 Next.js 15 + React 19 + TypeScript + Tailwind 3 + shadcn/ui 项目，`web/`（Vite 版）保留作参考。
+- 从 `web/` 逐文件迁移：UI 控件（Button/Card/Badge/Input/Table/Progress）、特色件（ScoreRing/PipelineLanes/EvidenceMap/StatusBadge）、类型、mock 数据、lib、状态 Context、globals.css 视觉 token。
+- react-router → App Router 改造：`NavLink`→`Link`+`usePathname`（Sidebar），`useLocation`→`usePathname`（AppLayout/InsightPanel），三栏骨架从 `<Outlet />` 改为包裹 `children`，客户端组件加 `"use client"`。
+- 路由结构：`/`（Dashboard，client）、`/resume`、`/analysis`、`/interview`、`/review`（后四者为 server component）。
+- 修正 `tailwind.config.ts` 的 `content` glob：从默认的 `./app`/`./components`/`./lib` 改为指向实际的 `./src/**`。
+- 运行 `npm install`（110 包）后 `npm run build`：8 个页面全部编译并静态预渲染通过。
+
+## 2026-07-05 — 数据持久化打通（Phase 3B 端到端）
+
+- Prisma 版本从 7 降到 6.19.3（7 是破坏性大版本、文档被网络挡着，盲试风险高），Prisma Client 生成成功。
+- 建库：`dev.db` 创建、`Job` 表建好、首次 migration 落盘。
+- SQLite 无数组/JSON 列，`strengths/risks/evidence/prep` 以 JSON 字符串存储；`lib/job-serialize.ts` 负责 row↔Job 双向转换 + POST/PATCH 输入校验。
+- 环境的 npm bin 没链进 PATH，`npx`/`tsx`/`next`/`prisma` CLI 都报「不是内部或外部命令」。统一绕过：用 `node` 直接调 `node_modules` 里各工具的真实入口（tsx 走 `dist/cli.mjs`）。
+- 用该法跑通 `prisma/seed.ts`：4 个 mock 岗位灌进库并保留 dashboard 顺序（`sortOrder`），查库确认 4 条到位。
+- API 路由（`app/api/jobs` GET/POST、`app/api/jobs/[id]` GET/PATCH/DELETE）已具备全套 CRUD，Next 15 动态 `params` 已 await。
+- 前端从「同步读 mock」改为「fetch /api/jobs」：重写 `state/app-state.tsx`（加 jobs/loading/error/refresh + createJob/updateJob/deleteJob + 弹窗状态），`selectedJob` 变可空。
+- 涟漪改造：`PipelineLanes` 改从 state 读岗位计数；`InsightPanel` 加 selectedJob 空态守卫；Dashboard 处理 loading/error/空态并接编辑/删除按钮；Topbar「新增」接 `openCreate`。
+- 新建 `JobFormModal`（新增/编辑双模式，标量字段表单，AI 数组字段留给分析流不清空），挂进 `AppLayout` 全局可用。
+- `node` 调 `next build`：编译成功、类型全绿，`/api/jobs` 与 `/api/jobs/[id]` 标为动态、Dashboard 客户端拉数据。mock→DB 端到端链路打通。

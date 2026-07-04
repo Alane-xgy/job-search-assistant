@@ -1,0 +1,38 @@
+// Job persistence for the AI job-search assistant.
+// SQLite has no native array/JSON-object columns, so the AI-generated
+// composite fields (strengths / risks / evidence / prep) are stored as JSON
+// strings and (de)serialized in the API layer — the frontend still receives
+// fully-typed Job objects. Scalar fields map to real columns.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Job {
+  id         String   @id @default(cuid())
+  title      String
+  company    String
+  city       String
+  salary     String   @default("")
+  status     String   @default("NOT_APPLIED")
+  matchScore Int      @default(0)
+  jd         String   @default("")
+  summary    String   @default("")
+
+  // JSON-encoded arrays. See src/lib/job-serialize.ts.
+  strengths String @default("[]")
+  risks     String @default("[]")
+  evidence  String @default("[]")
+  prep      String @default("[]")
+
+  // Display order on the dashboard (seeded rows keep their mock ordering).
+  sortOrder Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
