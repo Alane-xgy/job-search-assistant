@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI 实习求职助手 - 前端原型</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">AI</div>
+          <div>
+            <strong>AI 实习求职助手</strong>
+            <span>Job search cockpit</span>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <a class="nav-item active" href="#dashboard" data-page-target="dashboard">
+            <span class="nav-icon" aria-hidden="true">▦</span>
+            岗位追踪
+          </a>
+          <a class="nav-item" href="#resume" data-page-target="resume">
+            <span class="nav-icon" aria-hidden="true">▤</span>
+            简历库
+          </a>
+          <a class="nav-item" href="#analysis" data-page-target="analysis">
+            <span class="nav-icon" aria-hidden="true">✦</span>
+            AI 分析
+          </a>
+          <a class="nav-item" href="#interview" data-page-target="interview">
+            <span class="nav-icon" aria-hidden="true">◐</span>
+            面试准备
+          </a>
+          <a class="nav-item" href="#review" data-page-target="review">
+            <span class="nav-icon" aria-hidden="true">▧</span>
+            复盘
+          </a>
+        </nav>
+
+        <section class="sidebar-note" aria-label="资料完整度">
+          <div class="note-row">
+            <span>资料完整度</span>
+            <strong>72%</strong>
+          </div>
+          <div class="meter" aria-hidden="true">
+            <span style="width: 72%"></span>
+          </div>
+          <p>补充后端项目经历后，RAG 匹配会更可靠。</p>
+        </section>
+      </aside>
+
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" data-topbar-kicker>2026 春招实习</p>
+          <h1 data-topbar-title>今天要推进哪些岗位？</h1>
+        </div>
+        <label class="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input data-search type="search" placeholder="搜索公司、岗位或技能" />
+        </label>
+        <button class="primary-action" data-primary-action type="button">
+          <span aria-hidden="true">＋</span>
+          新增岗位
+        </button>
+      </header>
+
+      <main class="main-workspace">
+        <section class="prototype-page active" id="dashboard" data-page="dashboard" aria-label="岗位追踪">
+          <section class="summary-grid" aria-label="投递概览">
+            <article class="summary-tile">
+              <span>投递总数</span>
+              <strong>18</strong>
+              <p>本周新增 4 个</p>
+            </article>
+            <article class="summary-tile">
+              <span>面试中</span>
+              <strong>5</strong>
+              <p>2 个需要准备系统设计</p>
+            </article>
+            <article class="summary-tile">
+              <span>待分析 JD</span>
+              <strong>3</strong>
+              <p>建议先处理匹配度高的岗位</p>
+            </article>
+            <article class="summary-tile accent">
+              <span>最高匹配</span>
+              <strong>91%</strong>
+              <p>AI 应用开发实习生</p>
+            </article>
+          </section>
+
+          <section class="pipeline-panel" aria-label="岗位状态管道">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Application pipeline</p>
+                <h2>岗位状态管道</h2>
+              </div>
+              <div class="status-filters" data-status-filters>
+                <button class="filter-chip active" type="button" data-status="ALL">全部</button>
+                <button class="filter-chip" type="button" data-status="APPLIED">已投递</button>
+                <button class="filter-chip" type="button" data-status="INTERVIEW">面试</button>
+                <button class="filter-chip" type="button" data-status="OFFER">Offer</button>
+              </div>
+            </div>
+            <div class="pipeline-lanes">
+              <div class="lane">
+                <span>未投递</span>
+                <strong>4</strong>
+              </div>
+              <div class="lane blue">
+                <span>已投递</span>
+                <strong>7</strong>
+              </div>
+              <div class="lane amber">
+                <span>笔试</span>
+                <strong>2</strong>
+              </div>
+              <div class="lane purple">
+                <span>面试</span>
+                <strong>5</strong>
+              </div>
+              <div class="lane green">
+                <span>Offer</span>
+                <strong>1</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="workspace-grid">
+            <section class="jobs-panel" aria-label="岗位列表">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Tracked roles</p>
+                  <h2>最近岗位</h2>
+                </div>
+                <button class="ghost-action" type="button">批量分析</button>
+              </div>
+              <div class="job-list" data-job-list></div>
+            </section>
+
+            <section class="detail-panel" aria-label="岗位详情">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Selected role</p>
+                  <h2 data-detail-title>全栈开发实习生</h2>
+                </div>
+                <span class="status-chip" data-detail-status>面试</span>
+              </div>
+
+              <div class="detail-meta">
+                <span data-detail-company>星河智能</span>
+                <span data-detail-city>上海</span>
+                <span data-detail-salary>200-300/天</span>
+              </div>
+
+              <div class="jd-block">
+                <div class="block-label">岗位 JD 摘要</div>
+                <p data-detail-jd>
+                  参与 AI 招聘产品的前后端开发，负责 React 页面、Node API、PostgreSQL 数据建模，并协助构建基于向量检索的候选人匹配能力。
+                </p>
+              </div>
+
+              <div class="timeline">
+                <div class="timeline-step done">
+                  <span></span>
+                  <p>已保存 JD</p>
+                </div>
+                <div class="timeline-step done">
+                  <span></span>
+                  <p>已生成关键词</p>
+                </div>
+                <div class="timeline-step active">
+                  <span></span>
+                  <p>准备二面</p>
+                </div>
+              </div>
+
+              <section class="analysis-brief">
+                <div class="brief-header">
+                  <div>
+                    <p class="eyebrow">AI summary</p>
+                    <h3>AI 匹配分析</h3>
+                  </div>
+                  <button class="secondary-action" data-run-analysis type="button">重新分析</button>
+                </div>
+                <div class="brief-grid">
+                  <div>
+                    <span class="block-label">匹配优势</span>
+                    <ul data-strengths></ul>
+                  </div>
+                  <div>
+                    <span class="block-label">风险点</span>
+                    <ul data-risks></ul>
+                  </div>
+                </div>
+              </section>
+            </section>
+          </section>
+        </section>
+
+        <section class="prototype-page" id="resume" data-page="resume" aria-label="简历库">
+          <section class="page-layout">
+            <section class="content-card hero-card">
+              <div>
+                <p class="eyebrow">Resume library</p>
+                <h2>简历版本</h2>
+              </div>
+              <div class="resume-score">
+                <span>主简历完整度</span>
+                <strong>86%</strong>
+              </div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Versions</p>
+                  <h2>简历版本</h2>
+                </div>
+                <button class="ghost-action" type="button">上传新版本</button>
+              </div>
+              <div class="data-table" data-resume-versions></div>
+            </section>
+
+            <section class="content-card wide">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Experience evidence</p>
+                  <h2>项目经历</h2>
+                </div>
+                <span class="ai-badge">可被 RAG 引用</span>
+              </div>
+              <div class="experience-grid" data-project-experiences></div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Skill coverage</p>
+                  <h2>技能标签</h2>
+                </div>
+              </div>
+              <div class="skill-cloud" data-skill-tags></div>
+            </section>
+          </section>
+        </section>
+
+        <section class="prototype-page" id="analysis" data-page="analysis" aria-label="AI 分析">
+          <section class="page-layout analysis-layout">
+            <section class="content-card hero-card wide">
+              <div>
+                <p class="eyebrow">AI analysis</p>
+                <h2>岗位匹配报告</h2>
+              </div>
+              <button class="secondary-action" data-run-analysis-page type="button">生成最新报告</button>
+            </section>
+
+            <section class="content-card report-card">
+              <div class="score-row compact-score">
+                <div class="score-ring" style="--score: 88">
+                  <strong>88%</strong>
+                  <span>match</span>
+                </div>
+                <div>
+                  <p class="eyebrow">Current target</p>
+                  <h2>AI 应用开发实习生</h2>
+                  <p class="muted">你的 RAG 项目、结构化输出和引用来源展示能力与岗位核心要求高度一致。</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Keywords</p>
+                  <h2>岗位关键词</h2>
+                </div>
+              </div>
+              <div class="keyword-stack" data-analysis-keywords></div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Suggestions</p>
+                  <h2>简历优化建议</h2>
+                </div>
+              </div>
+              <div class="recommendation-list" data-analysis-recommendations></div>
+            </section>
+
+            <section class="content-card wide">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Citations</p>
+                  <h2>引用来源</h2>
+                </div>
+                <span class="ai-badge">RAG</span>
+              </div>
+              <div class="citation-list" data-analysis-citations></div>
+            </section>
+          </section>
+        </section>
+
+        <section class="prototype-page" id="interview" data-page="interview" aria-label="面试准备">
+          <section class="page-layout">
+            <section class="content-card hero-card wide">
+              <div>
+                <p class="eyebrow">Interview prep</p>
+                <h2>即将面试</h2>
+              </div>
+              <button class="secondary-action" type="button">生成模拟面试</button>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Schedule</p>
+                  <h2>即将面试</h2>
+                </div>
+              </div>
+              <div class="interview-stack" data-upcoming-interviews></div>
+            </section>
+
+            <section class="content-card wide">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Question bank</p>
+                  <h2>AI 面试题</h2>
+                </div>
+                <span class="ai-badge">按 JD 生成</span>
+              </div>
+              <div class="question-list" data-interview-questions></div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Focus</p>
+                  <h2>复习重点</h2>
+                </div>
+              </div>
+              <div class="focus-list" data-interview-focus></div>
+            </section>
+          </section>
+        </section>
+
+        <section class="prototype-page" id="review" data-page="review" aria-label="复盘">
+          <section class="page-layout review-layout">
+            <section class="content-card hero-card wide">
+              <div>
+                <p class="eyebrow">Review notes</p>
+                <h2>面试记录</h2>
+              </div>
+              <button class="secondary-action" type="button">新增复盘</button>
+            </section>
+
+            <section class="content-card wide">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Records</p>
+                  <h2>面试记录</h2>
+                </div>
+              </div>
+              <div class="data-table" data-review-records></div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Question review</p>
+                  <h2>问题回顾</h2>
+                </div>
+              </div>
+              <div class="question-list compact-list" data-review-questions></div>
+            </section>
+
+            <section class="content-card">
+              <div class="panel-heading compact">
+                <div>
+                  <p class="eyebrow">Next iteration</p>
+                  <h2>改进计划</h2>
+                </div>
+              </div>
+              <div class="improvement-list" data-improvement-plan></div>
+            </section>
+          </section>
+        </section>
+      </main>
+
+      <aside class="insight-panel" aria-label="AI 洞察">
+        <section class="match-card">
+          <div class="panel-heading compact">
+            <div>
+              <p class="eyebrow" data-insight-kicker>AI signal</p>
+              <h2 data-insight-title>AI 匹配分析</h2>
+            </div>
+            <span class="ai-badge" data-insight-badge>RAG</span>
+          </div>
+          <div class="score-row">
+            <div class="score-ring" data-score-ring style="--score: 86">
+              <strong data-match-score>86%</strong>
+              <span>match</span>
+            </div>
+            <p data-match-summary>
+              你的 Next.js 项目经历与岗位要求高度相关，但后端部署经验需要补充证据。
+            </p>
+          </div>
+          <div class="action-strip">
+            <button type="button" data-go-analysis>查看引用</button>
+            <button type="button" data-go-interview>生成面试题</button>
+          </div>
+        </section>
+
+        <section class="evidence-panel" aria-label="简历证据">
+          <div class="panel-heading compact">
+            <div>
+              <p class="eyebrow">Evidence rail</p>
+              <h2>简历证据</h2>
+            </div>
+          </div>
+          <div class="evidence-map" aria-hidden="true">
+            <span class="node resume">简历</span>
+            <span class="track"></span>
+            <span class="node project">项目</span>
+            <span class="track"></span>
+            <span class="node jd">JD</span>
+          </div>
+          <div class="evidence-list" data-evidence-list></div>
+        </section>
+
+        <section class="interview-panel" aria-label="面试准备">
+          <div class="panel-heading compact">
+            <div>
+              <p class="eyebrow">Next actions</p>
+              <h2>面试准备</h2>
+            </div>
+          </div>
+          <div class="prep-list" data-prep-list></div>
+        </section>
+      </aside>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
