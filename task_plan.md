@@ -6,7 +6,7 @@ Build a visually complete, presentation-ready frontend prototype for the AI inte
 
 ## Current Phase
 
-Phase 1: Static high-fidelity prototype with clickable product pages.
+Phase 2: Migrated the prototype to Vite + React + TypeScript + Tailwind + shadcn/ui in `web/`.
 
 ## Phases
 

@@ -7,6 +7,13 @@ dist/
 web/dist/
 build/
 
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Compiled config artifacts (source is vite.config.ts)
+web/vite.config.js
+web/vite.config.d.ts
+
 # Temporary / scratch files
 tmp/
 
