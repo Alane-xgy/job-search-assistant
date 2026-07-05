@@ -66,3 +66,14 @@
 - 涟漪改造：`PipelineLanes` 改从 state 读岗位计数；`InsightPanel` 加 selectedJob 空态守卫；Dashboard 处理 loading/error/空态并接编辑/删除按钮；Topbar「新增」接 `openCreate`。
 - 新建 `JobFormModal`（新增/编辑双模式，标量字段表单，AI 数组字段留给分析流不清空），挂进 `AppLayout` 全局可用。
 - `node` 调 `next build`：编译成功、类型全绿，`/api/jobs` 与 `/api/jobs/[id]` 标为动态、Dashboard 客户端拉数据。mock→DB 端到端链路打通。
+
+## 2026-07-05 — Phase 3B 收口
+
+- 新增 `app-next/scripts/verify-api.ts`，通过 `npm run verify:api` 验证 Job API。
+- 验证脚本使用 `app-next/tmp/` 下的临时 SQLite 数据库，不修改 `app-next/prisma/dev.db`。
+- 因本环境中 `prisma migrate deploy` 对临时 SQLite 库报 `Schema engine error`，改为读取已提交的 `migration.sql` 并通过 Prisma Client 应用到临时库。
+- 覆盖 API 成功路径：列表、新增、再次列表、更新、单条读取、删除、删除后列表。
+- 覆盖 API 错误路径：非法 JSON、非法新增 payload、空 PATCH、缺失 GET、缺失 DELETE。
+- 调整 `DELETE /api/jobs/[id]`：缺失记录先查存在并返回 404，避免用 Prisma P2025 异常路径承载正常 404 行为。
+- 同步 `README.md`、`PROJECT_PLAN.md`、`task_plan.md`，明确 `app-next/` 是当前主应用，`Job` 已持久化，其他业务模型仍待落库。
+- 已运行 `npm run verify:api`；结果：通过。

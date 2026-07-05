@@ -1,14 +1,14 @@
-# Task Plan: AI Internship Assistant Frontend Prototype
+# Task Plan: AI Internship Job-Search Assistant
 
 ## Goal
 
-Build a visually complete, presentation-ready frontend prototype for the AI internship job-search assistant.
+Build the AI internship job-search assistant from presentation prototype into a usable product baseline with verified persistence.
 
 ## Current Phase
 
-Phase 2: Migrated the prototype to Vite + React + TypeScript + Tailwind + shadcn/ui in `web/`.
+Phase 3B closeout is complete for the `Job` persistence slice in `app-next/`.
 
-## Phases
+## Completed Phases
 
 - [x] Confirm current workspace state and source plan/style references.
 - [x] Choose prototype strategy: static HTML/CSS/JS first, no backend, no dependency install.
@@ -18,13 +18,39 @@ Phase 2: Migrated the prototype to Vite + React + TypeScript + Tailwind + shadcn
 - [x] Extend the prototype into five clickable pages: job tracking, resume library, AI analysis, interview prep, and review notes.
 - [x] Add static business data and render functions for the new pages.
 - [x] Verify required sections, responsive hooks, and interaction wiring.
+- [x] Migrate the prototype to Vite + React + TypeScript + Tailwind + shadcn/ui in `web/`.
+- [x] Migrate the active app to Next.js App Router in `app-next/`.
+- [x] Add Prisma + SQLite schema and seed data for `Job`.
+- [x] Add `/api/jobs` and `/api/jobs/[id]` CRUD route handlers.
+- [x] Connect Dashboard job list, create, edit, and delete actions to the API.
+- [x] Add `npm run verify:api` with isolated temporary SQLite verification.
+- [x] Verify Job API success paths and core error paths.
+- [x] Synchronize README, project plan, and task plan with the active app state.
 
 ## Decisions
 
-- Use a static prototype so it can be opened directly and shown quickly.
-- Keep the UI aligned with the existing style direction: light SaaS, restrained blue accent, graphite text, structured AI/RAG panels, no marketing hero.
-- Treat generated images as visual references only; real prototype pages are built in HTML/CSS/JS.
-- Use realistic Chinese demo content for jobs, resume versions, project evidence, AI analysis, citations, interview questions, and review actions.
+- `app-next/` is the active product app.
+- The root static prototype and `web/` Vite version remain as historical references.
+- SQLite is acceptable for the current local/product-baseline phase.
+- SQLite has no native array/JSON column in the current Prisma setup, so `strengths/risks/evidence/prep` are stored as JSON strings and converted in `src/lib/job-serialize.ts`.
+- `npm run verify:api` must use a temporary SQLite database and must not mutate `app-next/prisma/dev.db`.
+- Missing DELETE now checks existence before deleting, so normal 404 behavior does not rely on Prisma error logging.
+
+## Remaining Work
+
+- [ ] Persist `Resume / Analysis / Interview / Review` instead of reading mock/static data.
+- [ ] Add API routes and editing flows for the remaining domain models.
+- [ ] Add real resume/JD upload and parsing.
+- [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
+- [ ] Add authentication and multi-user isolation before real deployment.
+
+## Verification Commands
+
+```powershell
+cd C:\Users\Alane\Documents\求职\app-next
+npm run verify:api
+npm run build
+```
 
 ## Errors Encountered
 
@@ -35,3 +61,5 @@ Phase 2: Migrated the prototype to Vite + React + TypeScript + Tailwind + shadcn
 | Browser commands not found in PATH | Visual screenshot discovery | Verified with static checks and direct-open HTML delivery |
 | Auto approval returned 429 while workspace was read-only | First large HTML patch attempt after resume | Waited for writable workspace and retried with scoped patches |
 | `node .\verify-prototype.mjs` failed on missing `data-page-target="dashboard"` | Red check before adding pages | Added page targets, page sections, render functions, and page styles |
+| `prisma migrate deploy` failed with `Schema engine error` for a temp SQLite DB | First API verification implementation | Verification now applies committed `migration.sql` statements to an isolated temp DB through Prisma Client |
+| Missing DELETE returned 404 but printed `prisma:error` | API verification output review | DELETE now checks existence before delete, avoiding the Prisma P2025 logging path |
