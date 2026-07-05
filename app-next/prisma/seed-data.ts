@@ -1,14 +1,35 @@
 import type { PrismaClient } from "@prisma/client";
 import {
+  analysisCitations,
+  analysisKeywords,
+  analysisRecommendations,
+  improvementPlan,
+  interviewFocus,
+  interviewQuestions,
   jobs,
   projectExperiences,
   resumeVersions,
+  reviewQuestions,
+  reviewRecords,
   skillTags,
+  upcomingInterviews,
 } from "../src/data/mock";
 
 export type SeedPrisma = Pick<
   PrismaClient,
-  "job" | "resumeVersion" | "projectExperience" | "skillTag"
+  | "job"
+  | "resumeVersion"
+  | "projectExperience"
+  | "skillTag"
+  | "analysisKeyword"
+  | "analysisRecommendation"
+  | "analysisCitation"
+  | "upcomingInterview"
+  | "interviewQuestion"
+  | "interviewFocusItem"
+  | "reviewRecord"
+  | "reviewQuestion"
+  | "improvementItem"
 >;
 
 export async function seedJobs(prisma: SeedPrisma): Promise<void> {
@@ -74,7 +95,119 @@ export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
   }
 }
 
+export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
+  await prisma.improvementItem.deleteMany();
+  await prisma.reviewQuestion.deleteMany();
+  await prisma.reviewRecord.deleteMany();
+  await prisma.interviewFocusItem.deleteMany();
+  await prisma.interviewQuestion.deleteMany();
+  await prisma.upcomingInterview.deleteMany();
+  await prisma.analysisCitation.deleteMany();
+  await prisma.analysisRecommendation.deleteMany();
+  await prisma.analysisKeyword.deleteMany();
+
+  for (const [index, item] of analysisKeywords.entries()) {
+    await prisma.analysisKeyword.create({
+      data: {
+        label: item.label,
+        weight: item.weight,
+        score: item.score,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, text] of analysisRecommendations.entries()) {
+    await prisma.analysisRecommendation.create({
+      data: {
+        text,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of analysisCitations.entries()) {
+    await prisma.analysisCitation.create({
+      data: {
+        source: item.source,
+        quote: item.quote,
+        reason: item.reason,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of upcomingInterviews.entries()) {
+    await prisma.upcomingInterview.create({
+      data: {
+        role: item.role,
+        company: item.company,
+        time: item.time,
+        round: item.round,
+        focus: item.focus,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of interviewQuestions.entries()) {
+    await prisma.interviewQuestion.create({
+      data: {
+        topic: item.topic,
+        question: item.question,
+        level: item.level,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, text] of interviewFocus.entries()) {
+    await prisma.interviewFocusItem.create({
+      data: {
+        text,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of reviewRecords.entries()) {
+    await prisma.reviewRecord.create({
+      data: {
+        company: item.company,
+        role: item.role,
+        round: item.round,
+        result: item.result,
+        score: item.score,
+        issue: item.issue,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of reviewQuestions.entries()) {
+    await prisma.reviewQuestion.create({
+      data: {
+        topic: item.topic,
+        question: item.question,
+        sortOrder: index,
+      },
+    });
+  }
+
+  for (const [index, item] of improvementPlan.entries()) {
+    await prisma.improvementItem.create({
+      data: {
+        title: item.title,
+        detail: item.detail,
+        status: item.status,
+        sortOrder: index,
+      },
+    });
+  }
+}
+
 export async function seedAll(prisma: SeedPrisma): Promise<void> {
   await seedJobs(prisma);
   await seedResumeData(prisma);
+  await seedWorkbenchData(prisma);
 }

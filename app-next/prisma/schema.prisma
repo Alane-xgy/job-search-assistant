@@ -66,3 +66,93 @@ model SkillTag {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model AnalysisKeyword {
+  id        String   @id @default(cuid())
+  label     String
+  weight    String
+  score     Int
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AnalysisRecommendation {
+  id        String   @id @default(cuid())
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AnalysisCitation {
+  id        String   @id @default(cuid())
+  source    String
+  quote     String
+  reason    String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UpcomingInterview {
+  id        String   @id @default(cuid())
+  role      String
+  company   String
+  time      String
+  round     String
+  focus     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model InterviewQuestion {
+  id        String   @id @default(cuid())
+  topic     String
+  question  String
+  level     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model InterviewFocusItem {
+  id        String   @id @default(cuid())
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ReviewRecord {
+  id        String   @id @default(cuid())
+  company   String
+  role      String
+  round     String
+  result    String
+  score     String
+  issue     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ReviewQuestion {
+  id        String   @id @default(cuid())
+  topic     String
+  question  String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ImprovementItem {
+  id        String   @id @default(cuid())
+  title     String
+  detail    String
+  status    String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

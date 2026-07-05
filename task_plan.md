@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-Planning the next Phase 3B persistence slice: `Analysis / Interview / Review` read-only database baseline in `app-next/`, with a `GET /api/workbench` aggregate read path and page-level dynamic DB reads.
+The Phase 3B Workbench read-only persistence slice is complete: `Analysis / Interview / Review` are persisted in `app-next/`, read through `GET /api/workbench`, seeded into SQLite, and rendered from dynamic page-level DB reads.
 
 ## Completed Phases
 
@@ -29,6 +29,7 @@ Planning the next Phase 3B persistence slice: `Analysis / Interview / Review` re
 - [x] Add `PUT /api/resume` with payload validation and transactional rebuild of resume versions, project experiences, and skill tags.
 - [x] Split `/resume` into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, and comma-separated tag editing.
 - [x] Approve the Workbench read-only persistence design direction for `Analysis / Interview / Review`.
+- [x] Add Workbench Prisma models, migration, seed data, `GET /api/workbench`, API verification, and dynamic DB-backed `/analysis`, `/interview`, and `/review` pages.
 
 ## Decisions
 
@@ -41,8 +42,8 @@ Planning the next Phase 3B persistence slice: `Analysis / Interview / Review` re
 
 ## Remaining Work
 
-- [ ] Persist `Analysis / Interview / Review` instead of reading mock/static data.
-- [ ] Add API routes and editing flows for the remaining domain models.
+- [ ] Add write/edit flows for `Analysis / Interview / Review`.
+- [ ] Add API routes and editing flows for future remaining domain models.
 - [ ] Add real resume/JD upload and parsing.
 - [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
 - [ ] Add authentication and multi-user isolation before real deployment.

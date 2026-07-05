@@ -7,9 +7,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
-import { reviewRecords, reviewQuestions, improvementPlan } from "@/data/mock";
+import { getReviewData } from "@/lib/workbench-data";
 
-export default function ReviewPage() {
+export const dynamic = "force-dynamic";
+
+export default async function ReviewPage() {
+  let data;
+  try {
+    data = await getReviewData();
+  } catch {
+    return <Card className="p-[18px]">Review data failed to load.</Card>;
+  }
+
+  const { records, questions, improvementPlan } = data;
   return (
     <div className="grid gap-4">
       {/* Records table */}
@@ -26,7 +36,7 @@ export default function ReviewPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {reviewRecords.map((item, i) => (
+            {records.map((item, i) => (
               <TableRow key={i}>
                 <TableCell className="font-[650] text-ink">{item.company}</TableCell>
                 <TableCell>{item.role}</TableCell>
@@ -46,7 +56,7 @@ export default function ReviewPage() {
         <Card className="p-[18px]">
           <h3 className="m-0 text-base font-[650] leading-6">问题回顾</h3>
           <div className="mt-3.5 grid gap-2.5">
-            {reviewQuestions.map((item, i) => (
+            {questions.map((item, i) => (
               <div
                 key={i}
                 className="grid gap-1.5 rounded-panel bg-surface-soft p-3"

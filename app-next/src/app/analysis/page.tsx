@@ -4,13 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScoreRing } from "@/components/app/ScoreRing";
 import { EvidenceMap } from "@/components/app/EvidenceMap";
-import {
-  analysisKeywords,
-  analysisRecommendations,
-  analysisCitations,
-} from "@/data/mock";
+import { getAnalysisData } from "@/lib/workbench-data";
 
-export default function AnalysisPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AnalysisPage() {
+  let data;
+  try {
+    data = await getAnalysisData();
+  } catch {
+    return <Card className="p-[18px]">AI analysis data failed to load.</Card>;
+  }
+
+  const { keywords, recommendations, citations } = data;
   return (
     <div className="grid gap-4">
       {/* Report header */}
@@ -38,7 +44,7 @@ export default function AnalysisPage() {
         <Card className="p-[18px]">
           <h3 className="m-0 text-base font-[650] leading-6">岗位关键词覆盖</h3>
           <div className="mt-3.5 grid gap-2.5">
-            {analysisKeywords.map((item) => (
+            {keywords.map((item) => (
               <div key={item.label} className="grid gap-2.5 rounded-panel border border-border-subtle p-3">
                 <div className="flex justify-between gap-3">
                   <strong className="text-[13px] leading-5">{item.label}</strong>
@@ -54,7 +60,7 @@ export default function AnalysisPage() {
         <Card className="p-[18px]">
           <h3 className="m-0 text-base font-[650] leading-6">简历优化建议</h3>
           <div className="mt-3.5 grid gap-2.5">
-            {analysisRecommendations.map((item, i) => (
+            {recommendations.map((item, i) => (
               <div
                 key={i}
                 className="rounded-panel border border-border-subtle p-3 text-[13px] leading-[21px] text-ink-muted"
@@ -70,7 +76,7 @@ export default function AnalysisPage() {
       <Card className="p-[18px]">
         <h3 className="m-0 text-base font-[650] leading-6">引用来源</h3>
         <div className="mt-3.5 grid gap-2.5">
-          {analysisCitations.map((item, i) => (
+          {citations.map((item, i) => (
             <div key={i} className="rounded-panel border border-border-subtle p-3">
               <div className="flex justify-between gap-3">
                 <strong className="text-[13px] leading-5">{item.source}</strong>

@@ -6,6 +6,14 @@
 - Proposed and received approval for a read-only persistence baseline for `Analysis / Interview / Review`: persist the current displayed collections, add a `GET /api/workbench` aggregate endpoint, update the three pages to read from SQLite, and keep editors, upload parsing, real LLM/RAG, auth, and redesign out of scope.
 - Wrote the design spec at `docs/superpowers/specs/2026-07-06-workbench-persistence-design.md`.
 - Wrote the implementation plan at `docs/superpowers/plans/2026-07-06-workbench-persistence.md`; execution will start with a RED `verify:api` check for missing `GET /api/workbench`.
+- Followed TDD: added Workbench assertions to `app-next/scripts/verify-api.ts`, ran `npm run verify:api`, and observed the expected RED failure on missing `src/app/api/workbench/route`.
+- Added Workbench Prisma models, migration `20260706010000_add_workbench_persistence`, `seedWorkbenchData`, `src/lib/workbench-data.ts`, and `GET /api/workbench`.
+- Ran `npm run db:generate`; Prisma Client generated successfully with the existing Prisma config deprecation warning.
+- Ran `npm run verify:api`; result: passed with fresh and seeded Workbench checks plus existing Job/Resume checks.
+- Updated `/analysis`, `/interview`, and `/review` to `force-dynamic` server pages that read from `workbench-data.ts` instead of mock arrays.
+- Ran `npm run build`; result: passed, and `/analysis`, `/interview`, `/review`, and `/api/workbench` are dynamic routes.
+- Ran `npm run db:migrate` and `npm run db:seed`; dev SQLite now has the Workbench tables and seeded rows.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and `progress.md` with the completed Workbench read-only persistence baseline.
 
 ## 2026-07-06 - Resume write API and editor
 

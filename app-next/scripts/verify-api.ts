@@ -123,6 +123,7 @@ async function main(): Promise<void> {
     ) & {
       PUT?: (request: Request) => Promise<Response>;
     };
+    const workbench = await import("../src/app/api/workbench/route");
 
     const initial = await collection.GET();
     assertEqual(initial.status, 200, "GET /api/jobs should return 200");
@@ -153,6 +154,59 @@ async function main(): Promise<void> {
     );
     log("GET /api/resume returns empty arrays on a fresh database");
 
+    const emptyWorkbenchResponse = await workbench.GET();
+    assertEqual(emptyWorkbenchResponse.status, 200, "GET /api/workbench should return 200");
+    const emptyWorkbench = await readJson(emptyWorkbenchResponse);
+    const emptyAnalysis = emptyWorkbench.analysis as JsonObject;
+    const emptyInterview = emptyWorkbench.interview as JsonObject;
+    const emptyReview = emptyWorkbench.review as JsonObject;
+    assertEqual(
+      (emptyAnalysis.keywords as unknown[]).length,
+      0,
+      "fresh analysis keywords list should be empty",
+    );
+    assertEqual(
+      (emptyAnalysis.recommendations as unknown[]).length,
+      0,
+      "fresh analysis recommendations list should be empty",
+    );
+    assertEqual(
+      (emptyAnalysis.citations as unknown[]).length,
+      0,
+      "fresh analysis citations list should be empty",
+    );
+    assertEqual(
+      (emptyInterview.upcomingInterviews as unknown[]).length,
+      0,
+      "fresh upcomingInterviews list should be empty",
+    );
+    assertEqual(
+      (emptyInterview.questions as unknown[]).length,
+      0,
+      "fresh interview questions list should be empty",
+    );
+    assertEqual(
+      (emptyInterview.focusItems as unknown[]).length,
+      0,
+      "fresh interview focusItems list should be empty",
+    );
+    assertEqual(
+      (emptyReview.records as unknown[]).length,
+      0,
+      "fresh review records list should be empty",
+    );
+    assertEqual(
+      (emptyReview.questions as unknown[]).length,
+      0,
+      "fresh review questions list should be empty",
+    );
+    assertEqual(
+      (emptyReview.improvementPlan as unknown[]).length,
+      0,
+      "fresh improvementPlan list should be empty",
+    );
+    log("GET /api/workbench returns empty arrays on a fresh database");
+
     const { seedResumeData } = await import("../prisma/seed-data");
     await seedResumeData(prisma);
 
@@ -182,6 +236,51 @@ async function main(): Promise<void> {
     assertEqual(seededSkillTags.length, 11, "seeded skillTags count should match mock data");
     assertEqual(seededSkillTags[0], "React", "first skill tag should preserve order");
     log("GET /api/resume returns seeded resume data");
+
+    const { seedWorkbenchData } = await import("../prisma/seed-data");
+    await seedWorkbenchData(prisma);
+
+    const seededWorkbenchResponse = await workbench.GET();
+    assertEqual(seededWorkbenchResponse.status, 200, "seeded GET /api/workbench should return 200");
+    const seededWorkbench = await readJson(seededWorkbenchResponse);
+    const seededAnalysis = seededWorkbench.analysis as JsonObject;
+    const seededInterview = seededWorkbench.interview as JsonObject;
+    const seededReview = seededWorkbench.review as JsonObject;
+    const seededKeywords = seededAnalysis.keywords as JsonObject[];
+    const seededRecommendations = seededAnalysis.recommendations as string[];
+    const seededCitations = seededAnalysis.citations as JsonObject[];
+    const seededUpcoming = seededInterview.upcomingInterviews as JsonObject[];
+    const seededQuestions = seededInterview.questions as JsonObject[];
+    const seededFocusItems = seededInterview.focusItems as string[];
+    const seededRecords = seededReview.records as JsonObject[];
+    const seededReviewQuestions = seededReview.questions as JsonObject[];
+    const seededImprovements = seededReview.improvementPlan as JsonObject[];
+
+    assertEqual(seededKeywords.length, 4, "seeded analysis keyword count should match mock data");
+    assertEqual(seededKeywords[0]?.score, 94, "first seeded analysis keyword should preserve order");
+    assertEqual(
+      seededRecommendations.length,
+      3,
+      "seeded analysis recommendation count should match mock data",
+    );
+    assertEqual(seededCitations.length, 3, "seeded analysis citation count should match mock data");
+    assertEqual(seededUpcoming.length, 2, "seeded upcoming interview count should match mock data");
+    assertEqual(seededQuestions.length, 4, "seeded interview question count should match mock data");
+    assertEqual(
+      seededQuestions[0]?.topic,
+      "RAG",
+      "first seeded interview question should preserve order",
+    );
+    assertEqual(seededFocusItems.length, 5, "seeded interview focus count should match mock data");
+    assertEqual(seededRecords.length, 3, "seeded review record count should match mock data");
+    assertEqual(seededRecords[0]?.score, "B+", "first seeded review record should preserve order");
+    assertEqual(
+      seededReviewQuestions.length,
+      3,
+      "seeded review question count should match mock data",
+    );
+    assertEqual(seededImprovements.length, 3, "seeded improvement item count should match mock data");
+    log("GET /api/workbench returns seeded Workbench data");
 
     const updatedResumePayload = {
       resumeVersions: [

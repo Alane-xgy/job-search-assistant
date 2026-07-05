@@ -1,7 +1,17 @@
 import { Card } from "@/components/ui/card";
-import { upcomingInterviews, interviewQuestions, interviewFocus } from "@/data/mock";
+import { getInterviewData } from "@/lib/workbench-data";
 
-export default function InterviewPage() {
+export const dynamic = "force-dynamic";
+
+export default async function InterviewPage() {
+  let data;
+  try {
+    data = await getInterviewData();
+  } catch {
+    return <Card className="p-[18px]">Interview data failed to load.</Card>;
+  }
+
+  const { upcomingInterviews, questions, focusItems } = data;
   return (
     <div className="grid gap-4">
       {/* Upcoming */}
@@ -28,7 +38,7 @@ export default function InterviewPage() {
         <Card className="p-[18px]">
           <h3 className="m-0 text-base font-[650] leading-6">AI 面试题</h3>
           <div className="mt-3.5 grid gap-2.5">
-            {interviewQuestions.map((item, i) => (
+            {questions.map((item, i) => (
               <div key={i} className="grid gap-1.5 rounded-panel border border-border-subtle p-3">
                 <span className="text-xs text-ink-muted">
                   {item.topic} · {item.level}
@@ -43,7 +53,7 @@ export default function InterviewPage() {
         <Card className="p-[18px]">
           <h3 className="m-0 text-base font-[650] leading-6">复习重点</h3>
           <div className="mt-3.5 grid gap-2.5">
-            {interviewFocus.map((item, i) => (
+            {focusItems.map((item, i) => (
               <div
                 key={i}
                 className="rounded-panel border border-border-subtle bg-gradient-to-r from-ai-soft to-white p-3 text-[13px] font-[650] leading-[21px] text-ai"
