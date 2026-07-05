@@ -76,4 +76,4 @@
 - 覆盖 API 错误路径：非法 JSON、非法新增 payload、空 PATCH、缺失 GET、缺失 DELETE。
 - 调整 `DELETE /api/jobs/[id]`：缺失记录先查存在并返回 404，避免用 Prisma P2025 异常路径承载正常 404 行为。
 - 同步 `README.md`、`PROJECT_PLAN.md`、`task_plan.md`，明确 `app-next/` 是当前主应用，`Job` 已持久化，其他业务模型仍待落库。
-- 已运行 `npm run verify:api`；结果：通过。
+- 已运行 `npm run verify:api`；结果：通过。`r`n- 已运行 `npm run build`；结果：通过，Next.js 生产构建和类型检查成功。
