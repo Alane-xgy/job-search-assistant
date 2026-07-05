@@ -37,7 +37,9 @@ function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
 
-async function collectStderr(run: () => Promise<void>): Promise<string[]> {
+async function collectStderr<T>(
+  run: () => Promise<T>,
+): Promise<{ messages: string[]; result: T }> {
   const originalWrite = process.stderr.write.bind(process.stderr);
   const messages: string[] = [];
   process.stderr.write = ((chunk: unknown, ...args: unknown[]) => {
@@ -45,11 +47,11 @@ async function collectStderr(run: () => Promise<void>): Promise<string[]> {
     return originalWrite(chunk as string | Uint8Array, ...(args as []));
   }) as typeof process.stderr.write;
   try {
-    await run();
+    const result = await run();
+    return { messages, result };
   } finally {
     process.stderr.write = originalWrite as typeof process.stderr.write;
   }
-  return messages;
 }
 
 async function setupDatabase(): Promise<string> {
@@ -257,18 +259,17 @@ async function main(): Promise<void> {
     );
     log("GET /api/jobs/[id] returns 404 for missing jobs");
 
-    let missingDelete: Response | null = null;
-    const missingDeleteErrors = await collectStderr(async () => {
-      missingDelete = await item.DELETE(new Request("http://local.test/api/jobs"), {
-        params: Promise.resolve({ id: "missing-id" }),
-      });
-    });
+    const { messages: missingDeleteErrors, result: missingDelete } = await collectStderr(
+      () =>
+        item.DELETE(new Request("http://local.test/api/jobs"), {
+          params: Promise.resolve({ id: "missing-id" }),
+        }),
+    );
     assertEqual(
       missingDeleteErrors.length,
       0,
       "missing DELETE should not write Prisma errors to stderr",
     );
-    assert(missingDelete, "missing DELETE should produce a response");
     assertEqual(missingDelete.status, 404, "missing DELETE should return 404");
     assertEqual(
       (await readJson(missingDelete)).error,
