@@ -31,6 +31,14 @@ function jsonRequest(method: string, body: unknown): Request {
   });
 }
 
+function resumeJsonRequest(method: string, body: unknown): Request {
+  return new Request("http://local.test/api/resume", {
+    method,
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -110,7 +118,11 @@ async function main(): Promise<void> {
 
     const collection = await import("../src/app/api/jobs/route");
     const item = await import("../src/app/api/jobs/[id]/route");
-    const resume = await import("../src/app/api/resume/route");
+    const resume = (await import("../src/app/api/resume/route")) as typeof import(
+      "../src/app/api/resume/route"
+    ) & {
+      PUT?: (request: Request) => Promise<Response>;
+    };
 
     const initial = await collection.GET();
     assertEqual(initial.status, 200, "GET /api/jobs should return 200");
@@ -170,6 +182,89 @@ async function main(): Promise<void> {
     assertEqual(seededSkillTags.length, 11, "seeded skillTags count should match mock data");
     assertEqual(seededSkillTags[0], "React", "first skill tag should preserve order");
     log("GET /api/resume returns seeded resume data");
+
+    const updatedResumePayload = {
+      resumeVersions: [
+        {
+          name: "后端工程方向",
+          target: "Node.js / Prisma 实习",
+          score: "96%",
+          updated: "2026-07-06",
+          status: "主推",
+        },
+        {
+          name: "全栈产品方向",
+          target: "Next.js 产品工程",
+          score: "92%",
+          updated: "2026-07-06",
+          status: "备用",
+        },
+      ],
+      projectExperiences: [
+        {
+          title: "简历编辑器",
+          detail: "用事务保存简历版本、项目经历和技能标签，保持排序稳定。",
+          tags: ["Next.js", "Prisma", "SQLite"],
+        },
+      ],
+      skillTags: ["TypeScript", "Next.js", "Prisma"],
+    };
+    assert(typeof resume.PUT === "function", "PUT /api/resume should be implemented");
+    const putResumeResponse = await resume.PUT(
+      resumeJsonRequest("PUT", updatedResumePayload),
+    );
+    assertEqual(putResumeResponse.status, 200, "PUT /api/resume should return 200");
+    const putResume = await readJson(putResumeResponse);
+    const putVersions = putResume.resumeVersions as JsonObject[];
+    const putProjects = putResume.projectExperiences as JsonObject[];
+    const putSkillTags = putResume.skillTags as string[];
+    assertEqual(putVersions.length, 2, "PUT should replace seeded resume versions");
+    assertEqual(putVersions[0]?.name, "后端工程方向", "PUT should preserve version order");
+    assertEqual(putVersions[1]?.name, "全栈产品方向", "PUT should preserve second version");
+    assertEqual(putProjects.length, 1, "PUT should replace seeded project experiences");
+    assertEqual(
+      (putProjects[0]?.tags as string[])[2],
+      "SQLite",
+      "PUT should preserve project tag order",
+    );
+    assertEqual(putSkillTags.length, 3, "PUT should replace seeded skill tags");
+    assertEqual(putSkillTags[0], "TypeScript", "PUT should preserve skill tag order");
+    log("PUT /api/resume replaces all resume tables");
+
+    const roundTripResumeResponse = await resume.GET();
+    assertEqual(roundTripResumeResponse.status, 200, "GET after PUT /api/resume should return 200");
+    const roundTripResume = await readJson(roundTripResumeResponse);
+    const roundTripVersions = roundTripResume.resumeVersions as JsonObject[];
+    const roundTripProjects = roundTripResume.projectExperiences as JsonObject[];
+    const roundTripSkillTags = roundTripResume.skillTags as string[];
+    assertEqual(roundTripVersions.length, 2, "GET after PUT should return replacement versions");
+    assertEqual(
+      roundTripVersions[0]?.target,
+      "Node.js / Prisma 实习",
+      "GET after PUT should read saved version fields",
+    );
+    assertEqual(roundTripProjects.length, 1, "GET after PUT should return replacement projects");
+    assertEqual(
+      (roundTripProjects[0]?.tags as string[])[0],
+      "Next.js",
+      "GET after PUT should read saved project tags",
+    );
+    assertEqual(roundTripSkillTags[2], "Prisma", "GET after PUT should read saved skill tags");
+    log("GET /api/resume reads back data written by PUT");
+
+    const invalidResume = await resume.PUT(
+      resumeJsonRequest("PUT", {
+        resumeVersions: "not-an-array",
+        projectExperiences: [],
+        skillTags: [],
+      }),
+    );
+    assertEqual(invalidResume.status, 400, "invalid PUT /api/resume should return 400");
+    assert(
+      String((await readJson(invalidResume)).error).includes("resumeVersions 必须是数组"),
+      "invalid PUT should mention resumeVersions",
+    );
+    log("PUT /api/resume rejects invalid payloads");
 
     const createResponse = await collection.POST(
       jsonRequest("POST", {

@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-Phase 3B closeout is complete for the `Job` persistence slice, and the Resume read path is now persisted in `app-next/`. The Resume read path (versions, project experiences, skill tags) is now persisted and read through `GET /api/resume`.
+Phase 3B closeout is complete for the `Job` persistence slice. The Resume baseline is now persisted in `app-next/`, read through `GET /api/resume`, written through `PUT /api/resume`, and editable from `/resume`.
 
 ## Completed Phases
 
@@ -26,6 +26,8 @@ Phase 3B closeout is complete for the `Job` persistence slice, and the Resume re
 - [x] Add `npm run verify:api` with isolated temporary SQLite verification.
 - [x] Verify Job API success paths and core error paths.
 - [x] Synchronize README, project plan, and task plan with the active app state.
+- [x] Add `PUT /api/resume` with payload validation and transactional rebuild of resume versions, project experiences, and skill tags.
+- [x] Split `/resume` into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, and comma-separated tag editing.
 
 ## Decisions
 
@@ -39,7 +41,7 @@ Phase 3B closeout is complete for the `Job` persistence slice, and the Resume re
 ## Remaining Work
 
 - [ ] Persist `Analysis / Interview / Review` instead of reading mock/static data.
-- [ ] Add API routes and editing flows for the remaining domain models, including Resume write/upload.
+- [ ] Add API routes and editing flows for the remaining domain models.
 - [ ] Add real resume/JD upload and parsing.
 - [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
 - [ ] Add authentication and multi-user isolation before real deployment.

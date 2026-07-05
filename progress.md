@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-07-06 - Resume write API and editor
+
+- Extended `app-next/scripts/verify-api.ts` test-first with `PUT /api/resume` success, GET round-trip after write, and invalid payload returning 400. The first run failed as expected on missing `PUT /api/resume`.
+- Added `validateResumeInput` and `saveResumeData` in `app-next/src/lib/resume-data.ts`. Saving validates the full structured payload, then uses one Prisma transaction to clear and rebuild `ResumeVersion`, `ProjectExperience`, and `SkillTag` rows with array-index `sortOrder`.
+- Added `PUT` to `app-next/src/app/api/resume/route.ts`, keeping `GET` intact and returning stable 400 errors for invalid JSON/payloads.
+- Split `/resume`: `page.tsx` now only loads persisted data as a dynamic server wrapper, and `ResumeEditor.tsx` owns the read-only display plus edit/cancel/save interactions.
+- The editor supports adding/deleting resume version rows and project rows. Project tags and skill tags edit as comma-separated text and are converted back to arrays before saving.
+- Verification: `npm run verify:api` passed. Verification: `npm run build` passed; `/api/resume` and `/resume` are dynamic routes in the build output.
+- Note: an attempted full-file delete patch for `page.tsx` was rejected by auto-review with a 429; continued with a safer update patch that preserved the file and replaced only its contents.
+
 ## 2026-07-05 - Resume persistence planning
 
 - Resumed after Phase 3B closeout; confirmed `master` is synced with `origin/master` and has no working tree changes.
