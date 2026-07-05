@@ -59,16 +59,15 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(_request: Request, { params }: Context) {
   const { id } = await params;
-  try {
-    await prisma.job.delete({ where: { id } });
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
-    ) {
-      return NextResponse.json({ error: "岗位不存在" }, { status: 404 });
-    }
-    throw error;
+  const existing = await prisma.job.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "岗位不存在" }, { status: 404 });
   }
+
+  await prisma.job.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
 }
+

@@ -24,6 +24,7 @@
 
 - Create `app-next/scripts/verify-api.ts`: route-handler integration checks for Job CRUD and error paths.
 - Modify `app-next/package.json`: add `verify:api` script using existing `tsx`.
+- Modify `app-next/src/app/api/jobs/[id]/route.ts`: return missing DELETE as 404 without triggering Prisma error logging.
 - Modify `README.md`: point users to `app-next/` as the active app and list verification commands.
 - Modify `PROJECT_PLAN.md`: update technical status and Phase 3B completion.
 - Modify `task_plan.md`: update current phase and completed Phase 3B closeout tasks.
@@ -34,15 +35,17 @@
 **Files:**
 - Create: `app-next/scripts/verify-api.ts`
 - Modify: `app-next/package.json`
+- Modify: `app-next/src/app/api/jobs/[id]/route.ts`
 
 **Interfaces:**
 - Consumes:
   - `GET` and `POST` from `app-next/src/app/api/jobs/route.ts`
   - `GET`, `PATCH`, and `DELETE` from `app-next/src/app/api/jobs/[id]/route.ts`
-  - Prisma CLI migration files under `app-next/prisma/migrations/`
+  - Committed migration SQL files under `app-next/prisma/migrations/`
 - Produces:
   - `npm run verify:api`
   - A zero-exit integration check that prints one line per checked behavior.
+  - DELETE missing-record handling that returns 404 without relying on Prisma P2025 exceptions.
 
 - [ ] **Step 1: Write the failing verification entrypoint**
 
@@ -79,9 +82,9 @@ Replace `app-next/scripts/verify-api.ts` with a real script that:
 
 - creates `app-next/tmp/verify-api-<timestamp>/verify.db`
 - sets `process.env.DATABASE_URL = "file:<absolute sqlite path with forward slashes>"`
-- runs `node node_modules/prisma/build/index.js migrate deploy`
+- reads committed `migration.sql` files and applies each SQL statement through Prisma Client
 - dynamically imports both route modules after `DATABASE_URL` is set
-- imports `prisma` from `src/lib/prisma`
+- imports `prisma` from `src/lib/prisma` before route handlers so the temporary `DATABASE_URL` is used
 - disconnects Prisma in `finally`
 - removes the temp directory in `finally`
 
