@@ -11,7 +11,8 @@
 - Phase 1：静态 HTML/CSS/JS 高保真原型完成，覆盖岗位追踪、简历库、AI 分析、面试准备、复盘 5 页。
 - Phase 2：Vite React + shadcn/ui 迁移完成，保留为组件化前端参考。
 - Phase 3B：Next.js App Router、Prisma、SQLite、Job CRUD API、岗位新增/编辑/删除链路完成。
-- 当前持久化范围：`Job` 已落库；`Resume / Analysis / Interview / Review` 仍使用静态/mock 数据。
+- 简历持久化基线：简历版本、项目经历、技能标签已落库，通过 `GET /api/resume` 只读读取，`/resume` 页面按请求动态读库。
+- 当前持久化范围：`Job` 已支持 CRUD 持久化；`Resume` 已持久化只读；`Analysis / Interview / Review` 仍使用静态/mock 数据。
 
 ## 本地运行
 
@@ -36,4 +37,4 @@ npm run build
 
 ## 下一步
 
-优先扩展 `Resume / Analysis / Interview / Review` 的数据模型和 API；之后再接入真实简历/JD 解析、LLM 分析和 RAG 证据检索。
+优先为简历补上传解析和编辑写入流；扩展 `Analysis / Interview / Review` 的数据模型和 API；之后再接入真实 LLM 分析和 RAG 证据检索。

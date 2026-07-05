@@ -9,6 +9,18 @@
 - Wrote the Resume persistence implementation plan at `docs/superpowers/plans/2026-07-05-resume-persistence.md`.
 - Tried the planning-with-files `session-catchup.py` helper once, but it exited without a usable report; proceeding from committed planning files and git status instead.
 
+## 2026-07-05 - Resume persistence implementation
+
+- Implemented the Resume persistence baseline from the committed plan, following its RED/GREEN verification steps.
+- Added `ResumeVersion`, `ProjectExperience`, and `SkillTag` models to `app-next/prisma/schema.prisma` and the matching migration `prisma/migrations/20260705160000_add_resume_persistence/migration.sql`.
+- Added `app-next/src/lib/resume-data.ts` (`getResumeData`, row converters, centralized `tags` JSON parsing) and the read-only `GET /api/resume` route at `app-next/src/app/api/resume/route.ts`.
+- Added deterministic seed helpers in `app-next/prisma/seed-data.ts` (`seedJobs` / `seedResumeData` / `seedAll`) and refactored `prisma/seed.ts` to call them and report counts.
+- Extended `app-next/scripts/verify-api.ts` with empty-database Resume assertions, seeded Resume assertions (3 versions, 3 projects, 11 skill tags, tag array + ordering), keeping all existing Job checks.
+- Reworked `app-next/src/app/resume/page.tsx` into an async server component that reads persisted data through `getResumeData()`, added a visible error card, and set `export const dynamic = "force-dynamic"` so `/resume` reads the DB per request instead of being statically prerendered.
+- Applied the new migration to `prisma/dev.db` and re-seeded it (4 jobs, 3 resume versions, 3 project experiences, 11 skill tags).
+- Verification: `npm run verify:api` passed with the new Resume checks and all Job checks; `npm run build` passed and `/resume` is now marked dynamic (ƒ).
+- Note: an earlier attempt to `git add` with backslash paths under this bash shell did not actually commit; re-committed all work with forward-slash paths and confirmed `git log` / clean tree afterward. Commit `1ec7892`.
+
 ## 2026-07-04
 
 - Confirmed the active goal: build a visually complete, presentation-ready frontend prototype.

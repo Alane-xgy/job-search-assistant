@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-Phase 3B closeout is complete for the `Job` persistence slice in `app-next/`.
+Phase 3B closeout is complete for the `Job` persistence slice, and the Resume read path is now persisted in `app-next/`. The Resume read path (versions, project experiences, skill tags) is now persisted and read through `GET /api/resume`.
 
 ## Completed Phases
 
@@ -38,8 +38,8 @@ Phase 3B closeout is complete for the `Job` persistence slice in `app-next/`.
 
 ## Remaining Work
 
-- [ ] Persist `Resume / Analysis / Interview / Review` instead of reading mock/static data.
-- [ ] Add API routes and editing flows for the remaining domain models.
+- [ ] Persist `Analysis / Interview / Review` instead of reading mock/static data.
+- [ ] Add API routes and editing flows for the remaining domain models, including Resume write/upload.
 - [ ] Add real resume/JD upload and parsing.
 - [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
 - [ ] Add authentication and multi-user isolation before real deployment.

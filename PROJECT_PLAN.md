@@ -1,7 +1,7 @@
 # 项目计划书：AI 实习求职助手
 
 日期：2026-07-05
-状态：Phase 1（原型）已完成，Phase 2（Vite React 迁移）已完成，Phase 3B（Job 持久化基线）已完成。
+状态：Phase 1（原型）已完成，Phase 2（Vite React 迁移）已完成，Phase 3B（Job 持久化基线）已完成，简历持久化只读基线已完成。
 
 ## 1. 产品定位
 
@@ -18,7 +18,7 @@
 | 模块 | 路由 | 内容 | 数据状态 |
 |---|---|---|---|
 | 岗位追踪 | `/` | 投递概览、5 段状态管道、岗位列表、搜索、状态筛选、岗位详情 | `Job` 已通过 Prisma + SQLite 持久化 |
-| 简历库 | `/resume` | 简历版本、项目经历、技能标签、可被 RAG 引用的经历证据 | 静态/mock 数据 |
+| 简历库 | `/resume` | 简历版本、项目经历、技能标签、可被 RAG 引用的经历证据 | 读路径已通过 Prisma + SQLite 持久化（`GET /api/resume`）；上传解析与编辑写入待做 |
 | AI 分析 | `/analysis` | 岗位匹配报告、关键词权重、简历优化建议、引用来源 | 静态/mock 数据 |
 | 面试准备 | `/interview` | 即将面试、AI 面试题、复习重点 | 静态/mock 数据 |
 | 复盘 | `/review` | 面试记录、问题回顾、改进计划 | 静态/mock 数据 |
@@ -29,8 +29,8 @@
 
 - 当前主应用：`app-next/`。
 - 栈：Next.js 15 App Router + React 19 + TypeScript + Tailwind + shadcn/ui 风格组件 + Prisma 6 + SQLite。
-- API：`/api/jobs` 支持 GET/POST；`/api/jobs/[id]` 支持 GET/PATCH/DELETE。
-- 数据：`Job` 表已落库；SQLite 中复合 AI 字段以 JSON 字符串保存，由 `src/lib/job-serialize.ts` 统一序列化、反序列化和校验。
+- API：`/api/jobs` 支持 GET/POST；`/api/jobs/[id]` 支持 GET/PATCH/DELETE；`/api/resume` 支持只读 GET。
+- 数据：`Job` 表已落库；`ResumeVersion / ProjectExperience / SkillTag` 三张表已落库；SQLite 中复合字段以 JSON 字符串保存，由 `src/lib/job-serialize.ts`、`src/lib/resume-data.ts` 统一序列化、反序列化和校验。
 - 前端：Dashboard 从 `/api/jobs` 拉取岗位，支持新增、编辑、删除、搜索、状态筛选和空/加载/错误态。
 - 验证：`npm run verify:api` 使用临时 SQLite 数据库覆盖 Job CRUD 与错误路径；`npm run build` 做生产构建与类型检查。
 - 参考版本：根目录静态原型和 `web/` Vite React 版本保留为历史参考。
@@ -42,12 +42,14 @@
 - [x] Phase 3B 地基：迁移到 Next.js App Router，为后端 API、数据持久化和真实 AI 能力打基础。
 - [x] Phase 3B Job 持久化：Prisma + SQLite 建库，Job CRUD API，前端 Dashboard 接 API。
 - [x] Phase 3B 收口：新增 `npm run verify:api`，用隔离临时 SQLite 数据库验证 Job API 成功路径和核心错误路径。
+- [x] 简历持久化基线：新增 `ResumeVersion / ProjectExperience / SkillTag` 三张表、只读 `GET /api/resume`、确定性种子数据，`/resume` 页面按请求动态读库；`verify:api` 覆盖空库与填充后读取。
 
 ## 6. 后续路线
 
 ### Phase 3B 扩展：剩余业务数据持久化
 
-- 落库 `Resume / Analysis / Interview / Review`。
+- 落库 `Analysis / Interview / Review`。
+- 为简历补上传解析和编辑写入流（当前仅只读）。
 - 为各页面补 API 和表单编辑态。
 - 补单元测试与 API 集成测试。
 
