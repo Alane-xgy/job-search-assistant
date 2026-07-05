@@ -1,5 +1,13 @@
 # Findings
 
+## Resume Persistence Baseline Context
+
+- Current branch is `master` and is synced with `origin/master`.
+- `app-next/` is the active app; root static files and `web/` are historical references.
+- `Job` already has a working persistence pattern: Prisma model, API route handlers, serializer/validator helper, isolated API verification, and build verification.
+- `/resume` still reads `resumeVersions`, `projectExperiences`, and `skillTags` directly from `app-next/src/data/mock.ts`.
+- The next low-risk persistence slice should reuse the Job pattern and avoid upload parsing, AI calls, auth, or UI redesign.
+
 ## Workspace
 
 - Current workspace: `C:\Users\Alane\Documents\求职`.

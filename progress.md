@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-07-05 - Resume persistence planning
+
+- Resumed after Phase 3B closeout; confirmed `master` is synced with `origin/master` and has no working tree changes.
+- Read `task_plan.md`, `progress.md`, `findings.md`, the current Prisma schema, Resume page, mock data, Job API routes, serializer, seed, and API verification script.
+- Confirmed the next planned slice is a Resume persistence baseline: persist resume versions, project experiences, and skill tags while keeping upload parsing, AI/RAG, auth, and broader modules out of scope.
+- Wrote the Resume persistence baseline design spec at `docs/superpowers/specs/2026-07-05-resume-persistence-design.md`.
+- Tried the planning-with-files `session-catchup.py` helper once, but it exited without a usable report; proceeding from committed planning files and git status instead.
+
 ## 2026-07-04
 
 - Confirmed the active goal: build a visually complete, presentation-ready frontend prototype.
