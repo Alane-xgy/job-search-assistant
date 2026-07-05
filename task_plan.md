@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-Phase 3B closeout is complete for the `Job` persistence slice. The Resume baseline is now persisted in `app-next/`, read through `GET /api/resume`, written through `PUT /api/resume`, and editable from `/resume`.
+Planning the next Phase 3B persistence slice: `Analysis / Interview / Review` read-only database baseline in `app-next/`, with a `GET /api/workbench` aggregate read path and page-level dynamic DB reads.
 
 ## Completed Phases
 
@@ -28,6 +28,7 @@ Phase 3B closeout is complete for the `Job` persistence slice. The Resume baseli
 - [x] Synchronize README, project plan, and task plan with the active app state.
 - [x] Add `PUT /api/resume` with payload validation and transactional rebuild of resume versions, project experiences, and skill tags.
 - [x] Split `/resume` into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, and comma-separated tag editing.
+- [x] Approve the Workbench read-only persistence design direction for `Analysis / Interview / Review`.
 
 ## Decisions
 
@@ -65,3 +66,4 @@ npm run build
 | `node .\verify-prototype.mjs` failed on missing `data-page-target="dashboard"` | Red check before adding pages | Added page targets, page sections, render functions, and page styles |
 | `prisma migrate deploy` failed with `Schema engine error` for a temp SQLite DB | First API verification implementation | Verification now applies committed `migration.sql` statements to an isolated temp DB through Prisma Client |
 | Missing DELETE returned 404 but printed `prisma:error` | API verification output review | DELETE now checks existence before delete, avoiding the Prisma P2025 logging path |
+| `Select-String` treated `???` as an invalid regex | Workbench spec placeholder scan | Re-run placeholder scan with `-SimpleMatch` for literal matching |

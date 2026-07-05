@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-07-06 - Workbench persistence design
+
+- User confirmed the mainline should continue with the remaining persistence work.
+- Proposed and received approval for a read-only persistence baseline for `Analysis / Interview / Review`: persist the current displayed collections, add a `GET /api/workbench` aggregate endpoint, update the three pages to read from SQLite, and keep editors, upload parsing, real LLM/RAG, auth, and redesign out of scope.
+- Wrote the design spec at `docs/superpowers/specs/2026-07-06-workbench-persistence-design.md`.
+
 ## 2026-07-06 - Resume write API and editor
 
 - Extended `app-next/scripts/verify-api.ts` test-first with `PUT /api/resume` success, GET round-trip after write, and invalid payload returning 400. The first run failed as expected on missing `PUT /api/resume`.
