@@ -1,12 +1,10 @@
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { PrismaClient } from "@prisma/client";
 
 type JsonObject = Record<string, unknown>;
-type PrismaHandle = {
-  $disconnect: () => Promise<void>;
-  $executeRawUnsafe: (query: string) => Promise<unknown>;
-};
+type PrismaHandle = PrismaClient;
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(scriptDir, "..");
@@ -112,6 +110,7 @@ async function main(): Promise<void> {
 
     const collection = await import("../src/app/api/jobs/route");
     const item = await import("../src/app/api/jobs/[id]/route");
+    const resume = await import("../src/app/api/resume/route");
 
     const initial = await collection.GET();
     assertEqual(initial.status, 200, "GET /api/jobs should return 200");
@@ -121,6 +120,56 @@ async function main(): Promise<void> {
       "initial jobs list should be empty",
     );
     log("GET /api/jobs returns an empty list on a fresh database");
+
+    const emptyResumeResponse = await resume.GET();
+    assertEqual(emptyResumeResponse.status, 200, "GET /api/resume should return 200");
+    const emptyResume = await readJson(emptyResumeResponse);
+    assertEqual(
+      (emptyResume.resumeVersions as unknown[]).length,
+      0,
+      "fresh resumeVersions list should be empty",
+    );
+    assertEqual(
+      (emptyResume.projectExperiences as unknown[]).length,
+      0,
+      "fresh projectExperiences list should be empty",
+    );
+    assertEqual(
+      (emptyResume.skillTags as unknown[]).length,
+      0,
+      "fresh skillTags list should be empty",
+    );
+    log("GET /api/resume returns empty arrays on a fresh database");
+
+    const { seedResumeData } = await import("../prisma/seed-data");
+    await seedResumeData(prisma);
+
+    const seededResumeResponse = await resume.GET();
+    assertEqual(seededResumeResponse.status, 200, "seeded GET /api/resume should return 200");
+    const seededResume = await readJson(seededResumeResponse);
+    const seededVersions = seededResume.resumeVersions as JsonObject[];
+    const seededProjects = seededResume.projectExperiences as JsonObject[];
+    const seededSkillTags = seededResume.skillTags as string[];
+
+    assertEqual(seededVersions.length, 3, "seeded resumeVersions count should match mock data");
+    assertEqual(
+      seededVersions[0]?.name,
+      "AI 应用方向",
+      "first seeded resume version should preserve order",
+    );
+    assertEqual(seededProjects.length, 3, "seeded projectExperiences count should match mock data");
+    assert(
+      Array.isArray(seededProjects[0]?.tags),
+      "project experience tags should deserialize to an array",
+    );
+    assertEqual(
+      (seededProjects[0]?.tags as string[])[0],
+      "RAG",
+      "project experience tags should preserve order",
+    );
+    assertEqual(seededSkillTags.length, 11, "seeded skillTags count should match mock data");
+    assertEqual(seededSkillTags[0], "React", "first skill tag should preserve order");
+    log("GET /api/resume returns seeded resume data");
 
     const createResponse = await collection.POST(
       jsonRequest("POST", {

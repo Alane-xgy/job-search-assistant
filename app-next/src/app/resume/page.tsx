@@ -8,11 +8,41 @@ import {
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { resumeVersions, projectExperiences, skillTags } from "@/data/mock";
+import { getResumeData, type ResumeData } from "@/lib/resume-data";
 
-export default function ResumePage() {
+// Read persisted resume data on every request instead of freezing it at build
+// time — otherwise an empty build-time DB would be baked into a static page.
+export const dynamic = "force-dynamic";
+
+async function loadResumePageData(): Promise<{
+  data: ResumeData;
+  error: string | null;
+}> {
+  try {
+    return { data: await getResumeData(), error: null };
+  } catch {
+    return {
+      data: {
+        resumeVersions: [],
+        projectExperiences: [],
+        skillTags: [],
+      },
+      error: "简历数据暂时无法读取",
+    };
+  }
+}
+
+export default async function ResumePage() {
+  const { data, error } = await loadResumePageData();
+  const { resumeVersions, projectExperiences, skillTags } = data;
+
   return (
     <div className="grid gap-4">
+      {error ? (
+        <Card className="border border-danger/30 bg-danger-soft p-[18px] text-[13px] font-[650] text-danger">
+          {error}
+        </Card>
+      ) : null}
       {/* Resume versions table */}
       <Card className="p-[18px]">
         <div className="flex items-center justify-between gap-3">
