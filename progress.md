@@ -5,6 +5,7 @@
 - User confirmed the mainline should continue with the remaining persistence work.
 - Proposed and received approval for a read-only persistence baseline for `Analysis / Interview / Review`: persist the current displayed collections, add a `GET /api/workbench` aggregate endpoint, update the three pages to read from SQLite, and keep editors, upload parsing, real LLM/RAG, auth, and redesign out of scope.
 - Wrote the design spec at `docs/superpowers/specs/2026-07-06-workbench-persistence-design.md`.
+- Wrote the implementation plan at `docs/superpowers/plans/2026-07-06-workbench-persistence.md`; execution will start with a RED `verify:api` check for missing `GET /api/workbench`.
 
 ## 2026-07-06 - Resume write API and editor
 
