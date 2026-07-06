@@ -164,13 +164,14 @@ export function resolveInterviewProvider(): {
 // ---- Input assembly ----
 
 export async function buildInterviewInput(
+  userId: string,
   jobId: string,
 ): Promise<InterviewGenerationInput | null> {
-  const row = await prisma.job.findUnique({ where: { id: jobId } });
+  const row = await prisma.job.findFirst({ where: { id: jobId, userId } });
   if (!row) return null;
 
   const job = rowToJob(row as unknown as JobRow);
-  const resume = await getResumeData();
+  const resume = await getResumeData(userId);
 
   return {
     job,
@@ -186,9 +187,10 @@ export async function buildInterviewInput(
 // ---- Top-level generation entry ----
 
 export async function generateInterview(
+  userId: string,
   jobId: string,
 ): Promise<InterviewGenerationResult | null> {
-  const input = await buildInterviewInput(jobId);
+  const input = await buildInterviewInput(userId, jobId);
   if (!input) return null;
 
   const { provider, source } = resolveInterviewProvider();

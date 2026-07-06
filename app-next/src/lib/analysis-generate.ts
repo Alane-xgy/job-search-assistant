@@ -147,12 +147,15 @@ export function resolveAnalysisProvider(): {
 
 // ---- Input assembly ----
 
-export async function buildAnalysisInput(jobId: string): Promise<AnalysisGenerationInput | null> {
-  const row = await prisma.job.findUnique({ where: { id: jobId } });
+export async function buildAnalysisInput(
+  userId: string,
+  jobId: string,
+): Promise<AnalysisGenerationInput | null> {
+  const row = await prisma.job.findFirst({ where: { id: jobId, userId } });
   if (!row) return null;
 
   const job = rowToJob(row as unknown as JobRow);
-  const resume = await getResumeData();
+  const resume = await getResumeData(userId);
 
   return {
     job,
@@ -176,6 +179,7 @@ export async function buildAnalysisInput(jobId: string): Promise<AnalysisGenerat
 const EVIDENCE_SCORE_THRESHOLD = 1;
 
 async function bindCitations(
+  userId: string,
   citations: AnalysisData["citations"],
   jobId: string,
 ): Promise<AnalysisData["citations"]> {
@@ -184,7 +188,7 @@ async function bindCitations(
   for (const citation of citations) {
     // Query with the citation's own text so the match reflects its content.
     const query = `${citation.quote} ${citation.source}`;
-    const hits = await retrieveEvidence(query, { jobId, limit: 1 });
+    const hits = await retrieveEvidence(userId, query, { jobId, limit: 1 });
     const best = hits[0];
 
     if (best && best.score >= EVIDENCE_SCORE_THRESHOLD) {
@@ -214,16 +218,19 @@ async function bindCitations(
 
 // ---- Top-level generation entry ----
 
-export async function generateAnalysis(jobId: string): Promise<AnalysisGenerationResult | null> {
-  const input = await buildAnalysisInput(jobId);
+export async function generateAnalysis(
+  userId: string,
+  jobId: string,
+): Promise<AnalysisGenerationResult | null> {
+  const input = await buildAnalysisInput(userId, jobId);
   if (!input) return null;
 
   const { provider, source } = resolveAnalysisProvider();
   const data = await provider.generate(input);
 
   // Ensure this job's JD fragments exist, then bind citations to real evidence.
-  await indexJobJd(jobId);
-  const citations = await bindCitations(data.citations, jobId);
+  await indexJobJd(userId, jobId);
+  const citations = await bindCitations(userId, data.citations, jobId);
 
   return { data: { ...data, citations }, source };
 }

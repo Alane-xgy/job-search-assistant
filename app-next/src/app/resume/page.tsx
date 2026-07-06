@@ -1,4 +1,5 @@
 import { getResumeData, type ResumeData } from "@/lib/resume-data";
+import { DEFAULT_USER_ID } from "@/lib/current-user";
 import { ResumeEditor } from "./ResumeEditor";
 
 // Read persisted resume data on every request instead of freezing it at build
@@ -10,7 +11,9 @@ async function loadResumePageData(): Promise<{
   error: string | null;
 }> {
   try {
-    return { data: await getResumeData(), error: null };
+    // SSR first paint reads the default user; the header-less client fetch
+    // resolves to the same DEFAULT_USER_ID, so first paint and hydration agree.
+    return { data: await getResumeData(DEFAULT_USER_ID), error: null };
   } catch {
     return {
       data: {

@@ -248,11 +248,11 @@ export function validateReviewInput(body: unknown): WorkbenchValidationResult<Re
     : { ok: true, errors: [], data: { records, questions, improvementPlan } };
 }
 
-export async function getAnalysisData(): Promise<AnalysisData> {
+export async function getAnalysisData(userId: string): Promise<AnalysisData> {
   const [keywords, recommendations, citations] = await Promise.all([
-    prisma.analysisKeyword.findMany({ orderBy: ordered }),
-    prisma.analysisRecommendation.findMany({ orderBy: ordered }),
-    prisma.analysisCitation.findMany({ orderBy: ordered }),
+    prisma.analysisKeyword.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.analysisRecommendation.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.analysisCitation.findMany({ where: { userId }, orderBy: ordered }),
   ]);
 
   return {
@@ -268,11 +268,11 @@ export async function getAnalysisData(): Promise<AnalysisData> {
   };
 }
 
-export async function getInterviewData(): Promise<InterviewData> {
+export async function getInterviewData(userId: string): Promise<InterviewData> {
   const [upcomingInterviews, questions, focusItems] = await Promise.all([
-    prisma.upcomingInterview.findMany({ orderBy: ordered }),
-    prisma.interviewQuestion.findMany({ orderBy: ordered }),
-    prisma.interviewFocusItem.findMany({ orderBy: ordered }),
+    prisma.upcomingInterview.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.interviewQuestion.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.interviewFocusItem.findMany({ where: { userId }, orderBy: ordered }),
   ]);
 
   return {
@@ -288,11 +288,11 @@ export async function getInterviewData(): Promise<InterviewData> {
   };
 }
 
-export async function getReviewData(): Promise<ReviewData> {
+export async function getReviewData(userId: string): Promise<ReviewData> {
   const [records, questions, improvementPlan] = await Promise.all([
-    prisma.reviewRecord.findMany({ orderBy: ordered }),
-    prisma.reviewQuestion.findMany({ orderBy: ordered }),
-    prisma.improvementItem.findMany({ orderBy: ordered }),
+    prisma.reviewRecord.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.reviewQuestion.findMany({ where: { userId }, orderBy: ordered }),
+    prisma.improvementItem.findMany({ where: { userId }, orderBy: ordered }),
   ]);
 
   return {
@@ -313,25 +313,26 @@ export async function getReviewData(): Promise<ReviewData> {
   };
 }
 
-export async function getWorkbenchData(): Promise<WorkbenchData> {
+export async function getWorkbenchData(userId: string): Promise<WorkbenchData> {
   const [analysis, interview, review] = await Promise.all([
-    getAnalysisData(),
-    getInterviewData(),
-    getReviewData(),
+    getAnalysisData(userId),
+    getInterviewData(userId),
+    getReviewData(userId),
   ]);
 
   return { analysis, interview, review };
 }
 
-export async function saveAnalysisData(input: AnalysisData): Promise<AnalysisData> {
+export async function saveAnalysisData(userId: string, input: AnalysisData): Promise<AnalysisData> {
   await prisma.$transaction(async (tx) => {
-    await tx.analysisCitation.deleteMany();
-    await tx.analysisRecommendation.deleteMany();
-    await tx.analysisKeyword.deleteMany();
+    await tx.analysisCitation.deleteMany({ where: { userId } });
+    await tx.analysisRecommendation.deleteMany({ where: { userId } });
+    await tx.analysisKeyword.deleteMany({ where: { userId } });
 
     if (input.keywords.length > 0) {
       await tx.analysisKeyword.createMany({
         data: input.keywords.map((item, index) => ({
+          userId,
           label: item.label,
           weight: item.weight,
           score: item.score,
@@ -343,6 +344,7 @@ export async function saveAnalysisData(input: AnalysisData): Promise<AnalysisDat
     if (input.recommendations.length > 0) {
       await tx.analysisRecommendation.createMany({
         data: input.recommendations.map((text, index) => ({
+          userId,
           text,
           sortOrder: index,
         })),
@@ -352,6 +354,7 @@ export async function saveAnalysisData(input: AnalysisData): Promise<AnalysisDat
     if (input.citations.length > 0) {
       await tx.analysisCitation.createMany({
         data: input.citations.map((item, index) => ({
+          userId,
           source: item.source,
           quote: item.quote,
           reason: item.reason,
@@ -363,18 +366,19 @@ export async function saveAnalysisData(input: AnalysisData): Promise<AnalysisDat
     }
   });
 
-  return getAnalysisData();
+  return getAnalysisData(userId);
 }
 
-export async function saveInterviewData(input: InterviewData): Promise<InterviewData> {
+export async function saveInterviewData(userId: string, input: InterviewData): Promise<InterviewData> {
   await prisma.$transaction(async (tx) => {
-    await tx.interviewFocusItem.deleteMany();
-    await tx.interviewQuestion.deleteMany();
-    await tx.upcomingInterview.deleteMany();
+    await tx.interviewFocusItem.deleteMany({ where: { userId } });
+    await tx.interviewQuestion.deleteMany({ where: { userId } });
+    await tx.upcomingInterview.deleteMany({ where: { userId } });
 
     if (input.upcomingInterviews.length > 0) {
       await tx.upcomingInterview.createMany({
         data: input.upcomingInterviews.map((item, index) => ({
+          userId,
           role: item.role,
           company: item.company,
           time: item.time,
@@ -388,6 +392,7 @@ export async function saveInterviewData(input: InterviewData): Promise<Interview
     if (input.questions.length > 0) {
       await tx.interviewQuestion.createMany({
         data: input.questions.map((item, index) => ({
+          userId,
           topic: item.topic,
           question: item.question,
           level: item.level,
@@ -399,6 +404,7 @@ export async function saveInterviewData(input: InterviewData): Promise<Interview
     if (input.focusItems.length > 0) {
       await tx.interviewFocusItem.createMany({
         data: input.focusItems.map((text, index) => ({
+          userId,
           text,
           sortOrder: index,
         })),
@@ -406,18 +412,19 @@ export async function saveInterviewData(input: InterviewData): Promise<Interview
     }
   });
 
-  return getInterviewData();
+  return getInterviewData(userId);
 }
 
-export async function saveReviewData(input: ReviewData): Promise<ReviewData> {
+export async function saveReviewData(userId: string, input: ReviewData): Promise<ReviewData> {
   await prisma.$transaction(async (tx) => {
-    await tx.improvementItem.deleteMany();
-    await tx.reviewQuestion.deleteMany();
-    await tx.reviewRecord.deleteMany();
+    await tx.improvementItem.deleteMany({ where: { userId } });
+    await tx.reviewQuestion.deleteMany({ where: { userId } });
+    await tx.reviewRecord.deleteMany({ where: { userId } });
 
     if (input.records.length > 0) {
       await tx.reviewRecord.createMany({
         data: input.records.map((item, index) => ({
+          userId,
           company: item.company,
           role: item.role,
           round: item.round,
@@ -432,6 +439,7 @@ export async function saveReviewData(input: ReviewData): Promise<ReviewData> {
     if (input.questions.length > 0) {
       await tx.reviewQuestion.createMany({
         data: input.questions.map((item, index) => ({
+          userId,
           topic: item.topic,
           question: item.question,
           sortOrder: index,
@@ -442,6 +450,7 @@ export async function saveReviewData(input: ReviewData): Promise<ReviewData> {
     if (input.improvementPlan.length > 0) {
       await tx.improvementItem.createMany({
         data: input.improvementPlan.map((item, index) => ({
+          userId,
           title: item.title,
           detail: item.detail,
           status: item.status,
@@ -451,5 +460,5 @@ export async function saveReviewData(input: ReviewData): Promise<ReviewData> {
     }
   });
 
-  return getReviewData();
+  return getReviewData(userId);
 }

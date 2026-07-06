@@ -147,13 +147,14 @@ export function resolveReviewProvider(): {
 // ---- Input assembly ----
 
 export async function buildReviewInput(
+  userId: string,
   jobId: string,
 ): Promise<ReviewGenerationInput | null> {
-  const row = await prisma.job.findUnique({ where: { id: jobId } });
+  const row = await prisma.job.findFirst({ where: { id: jobId, userId } });
   if (!row) return null;
 
   const job = rowToJob(row as unknown as JobRow);
-  const resume = await getResumeData();
+  const resume = await getResumeData(userId);
 
   return {
     job,
@@ -169,9 +170,10 @@ export async function buildReviewInput(
 // ---- Top-level generation entry ----
 
 export async function generateReview(
+  userId: string,
   jobId: string,
 ): Promise<ReviewGenerationResult | null> {
-  const input = await buildReviewInput(jobId);
+  const input = await buildReviewInput(userId, jobId);
   if (!input) return null;
 
   const { provider, source } = resolveReviewProvider();

@@ -180,15 +180,18 @@ export function validateResumeInput(body: unknown): ResumeValidationResult {
   };
 }
 
-export async function getResumeData(): Promise<ResumeData> {
+export async function getResumeData(userId: string): Promise<ResumeData> {
   const [resumeRows, projectRows, skillRows] = await Promise.all([
     prisma.resumeVersion.findMany({
+      where: { userId },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     }),
     prisma.projectExperience.findMany({
+      where: { userId },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     }),
     prisma.skillTag.findMany({
+      where: { userId },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     }),
   ]);
@@ -200,15 +203,16 @@ export async function getResumeData(): Promise<ResumeData> {
   };
 }
 
-export async function saveResumeData(input: ResumeData): Promise<ResumeData> {
+export async function saveResumeData(userId: string, input: ResumeData): Promise<ResumeData> {
   await prisma.$transaction(async (tx) => {
-    await tx.skillTag.deleteMany();
-    await tx.projectExperience.deleteMany();
-    await tx.resumeVersion.deleteMany();
+    await tx.skillTag.deleteMany({ where: { userId } });
+    await tx.projectExperience.deleteMany({ where: { userId } });
+    await tx.resumeVersion.deleteMany({ where: { userId } });
 
     if (input.resumeVersions.length > 0) {
       await tx.resumeVersion.createMany({
         data: input.resumeVersions.map((version, index) => ({
+          userId,
           name: version.name,
           target: version.target,
           score: version.score,
@@ -222,6 +226,7 @@ export async function saveResumeData(input: ResumeData): Promise<ResumeData> {
     if (input.projectExperiences.length > 0) {
       await tx.projectExperience.createMany({
         data: input.projectExperiences.map((experience, index) => ({
+          userId,
           title: experience.title,
           detail: experience.detail,
           tags: JSON.stringify(experience.tags),
@@ -233,6 +238,7 @@ export async function saveResumeData(input: ResumeData): Promise<ResumeData> {
     if (input.skillTags.length > 0) {
       await tx.skillTag.createMany({
         data: input.skillTags.map((label, index) => ({
+          userId,
           label,
           sortOrder: index,
         })),
@@ -240,5 +246,5 @@ export async function saveResumeData(input: ResumeData): Promise<ResumeData> {
     }
   });
 
-  return getResumeData();
+  return getResumeData(userId);
 }

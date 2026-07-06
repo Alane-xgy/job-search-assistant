@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateInterview } from "@/lib/interview-generate";
+import { resolveUserId } from "@/lib/current-user";
 
 // AI interview-prep generation route. Produces a preview only — it never writes
 // to the database. The client loads the preview into the InterviewEditor draft
@@ -7,6 +8,8 @@ import { generateInterview } from "@/lib/interview-generate";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const userId = resolveUserId(request);
+
   let body: { jobId?: unknown };
   try {
     body = (await request.json()) as { jobId?: unknown };
@@ -21,7 +24,7 @@ export async function POST(request: Request) {
 
   let result;
   try {
-    result = await generateInterview(jobId);
+    result = await generateInterview(userId, jobId);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "AI 生成失败" },

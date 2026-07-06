@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getResumeData, saveResumeData, validateResumeInput } from "@/lib/resume-data";
+import { resolveUserId } from "@/lib/current-user";
 
 // Resume data endpoint. PUT replaces all three resume tables atomically so
 // their user-controlled display order stays aligned with the submitted arrays.
-export async function GET() {
+export async function GET(request: Request) {
+  const userId = resolveUserId(request);
   try {
-    return NextResponse.json(await getResumeData());
+    return NextResponse.json(await getResumeData(userId));
   } catch {
     return NextResponse.json(
       { error: "简历数据读取失败" },
@@ -15,6 +17,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const userId = resolveUserId(request);
+
   let body: unknown;
   try {
     body = await request.json();
@@ -28,7 +32,7 @@ export async function PUT(request: Request) {
   }
 
   try {
-    return NextResponse.json(await saveResumeData(result.data));
+    return NextResponse.json(await saveResumeData(userId, result.data));
   } catch {
     return NextResponse.json(
       { error: "简历数据保存失败" },

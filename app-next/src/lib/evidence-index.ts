@@ -45,6 +45,7 @@ export interface EvidenceHit {
 }
 
 interface ChunkSeed {
+  userId: string;
   sourceType: EvidenceSourceType;
   sourceId: string;
   sourceRef: string;
@@ -69,6 +70,7 @@ function uniqueTokens(...texts: string[]): string[] {
 
 function seedToRow(seed: ChunkSeed, sortOrder: number) {
   return {
+    userId: seed.userId,
     sourceType: seed.sourceType,
     sourceId: seed.sourceId,
     sourceRef: seed.sourceRef,
@@ -82,13 +84,26 @@ function seedToRow(seed: ChunkSeed, sortOrder: number) {
 // Rebuild the global (non-JD) evidence index from current DB rows. JD fragments
 // are job-scoped and rebuilt lazily by indexJobJd(), so they are left intact.
 export async function rebuildEvidenceIndex(
+  userId: string,
   client: EvidenceIndexPrisma = prisma,
 ): Promise<number> {
   const [projects, skills, reviewRecords, reviewQuestions] = await Promise.all([
-    client.projectExperience.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-    client.skillTag.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-    client.reviewRecord.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-    client.reviewQuestion.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
+    client.projectExperience.findMany({
+      where: { userId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    client.skillTag.findMany({
+      where: { userId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    client.reviewRecord.findMany({
+      where: { userId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    client.reviewQuestion.findMany({
+      where: { userId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
   ]);
 
   const seeds: ChunkSeed[] = [];
@@ -96,6 +111,7 @@ export async function rebuildEvidenceIndex(
   for (const project of projects) {
     const tags = parseTags(project.tags);
     seeds.push({
+      userId,
       sourceType: "resume_project",
       sourceId: project.id,
       sourceRef: `项目经历 · ${project.title}`,
@@ -106,6 +122,7 @@ export async function rebuildEvidenceIndex(
 
   for (const skill of skills) {
     seeds.push({
+      userId,
       sourceType: "skill",
       sourceId: skill.id,
       sourceRef: `技能标签 · ${skill.label}`,
@@ -116,6 +133,7 @@ export async function rebuildEvidenceIndex(
 
   for (const record of reviewRecords) {
     seeds.push({
+      userId,
       sourceType: "review",
       sourceId: record.id,
       sourceRef: `复盘记录 · ${record.company} ${record.role}`,
@@ -128,6 +146,7 @@ export async function rebuildEvidenceIndex(
 
   for (const question of reviewQuestions) {
     seeds.push({
+      userId,
       sourceType: "review",
       sourceId: question.id,
       sourceRef: `复盘问题 · ${question.topic}`,
@@ -137,7 +156,9 @@ export async function rebuildEvidenceIndex(
   }
 
   await client.$transaction(async (tx) => {
-    await tx.evidenceChunk.deleteMany({ where: { jobId: null } });
+    // Only this user's global chunks are cleared/rebuilt; other users' chunks
+    // and this user's job-scoped JD chunks stay intact.
+    await tx.evidenceChunk.deleteMany({ where: { userId, jobId: null } });
     if (seeds.length > 0) {
       await tx.evidenceChunk.createMany({
         data: seeds.map((seed, index) => seedToRow(seed, index)),
@@ -151,8 +172,9 @@ export async function rebuildEvidenceIndex(
 // (Re)build JD fragments for one job. JD text is split into paragraph chunks so
 // retrieval can match specific requirement lines. Safe to call before every
 // generation to keep JD fragments current.
-export async function indexJobJd(jobId: string): Promise<number> {
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+export async function indexJobJd(userId: string, jobId: string): Promise<number> {
+  // Scope the lookup by userId so one user cannot index another user's JD.
+  const job = await prisma.job.findFirst({ where: { id: jobId, userId } });
   if (!job) return 0;
 
   const paragraphs = job.jd
@@ -161,6 +183,7 @@ export async function indexJobJd(jobId: string): Promise<number> {
     .filter((line) => line.length > 1);
 
   const seeds: ChunkSeed[] = paragraphs.map((paragraph, index) => ({
+    userId,
     sourceType: "jd" as const,
     sourceId: `${job.id}:jd:${index}`,
     sourceRef: `岗位 JD · ${job.title}`,
@@ -169,7 +192,7 @@ export async function indexJobJd(jobId: string): Promise<number> {
   }));
 
   await prisma.$transaction(async (tx) => {
-    await tx.evidenceChunk.deleteMany({ where: { jobId: job.id } });
+    await tx.evidenceChunk.deleteMany({ where: { userId, jobId: job.id } });
     if (seeds.length > 0) {
       await tx.evidenceChunk.createMany({
         data: seeds.map((seed, index) => seedToRow(seed, index)),
@@ -220,6 +243,7 @@ export interface RetrieveOptions {
 // tokens it contains, lightly normalized by keyword count so a huge chunk does
 // not dominate by sheer size. Returns top-N hits with score > 0.
 export async function retrieveEvidence(
+  userId: string,
   query: string,
   options: RetrieveOptions = {},
 ): Promise<EvidenceHit[]> {
@@ -227,9 +251,14 @@ export async function retrieveEvidence(
   const queryTokens = new Set(tokenize(query));
   if (queryTokens.size === 0) return [];
 
-  // Global chunks (jobId null) plus, when a jobId is given, that job's JD chunks.
+  // This user's global chunks (jobId null) plus, when a jobId is given, that
+  // job's JD chunks. Every candidate is scoped by userId so retrieval never
+  // crosses user boundaries.
   const rows = await prisma.evidenceChunk.findMany({
-    where: jobId ? { OR: [{ jobId: null }, { jobId }] } : { jobId: null },
+    where: {
+      userId,
+      ...(jobId ? { OR: [{ jobId: null }, { jobId }] } : { jobId: null }),
+    },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
 

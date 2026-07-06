@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { rebuildEvidenceIndex } from "../src/lib/evidence-index";
+import { DEFAULT_USER_ID } from "../src/lib/current-user";
 import {
   analysisCitations,
   analysisKeywords,
@@ -18,6 +19,7 @@ import {
 
 export type SeedPrisma = Pick<
   PrismaClient,
+  | "user"
   | "job"
   | "resumeVersion"
   | "projectExperience"
@@ -35,12 +37,25 @@ export type SeedPrisma = Pick<
   | "$transaction"
 >;
 
+// Ensure the default isolation owner exists before any userId-bearing row is
+// created (SQLite enforces the FK). Idempotent so the seed functions can each
+// call it independently — the verify script seeds resume/workbench in isolation.
+export async function ensureDefaultUser(prisma: SeedPrisma): Promise<void> {
+  await prisma.user.upsert({
+    where: { id: DEFAULT_USER_ID },
+    update: {},
+    create: { id: DEFAULT_USER_ID },
+  });
+}
+
 export async function seedJobs(prisma: SeedPrisma): Promise<void> {
+  await ensureDefaultUser(prisma);
   await prisma.job.deleteMany();
 
   for (const [index, job] of jobs.entries()) {
     await prisma.job.create({
       data: {
+        userId: DEFAULT_USER_ID,
         title: job.title,
         company: job.company,
         city: job.city,
@@ -60,6 +75,7 @@ export async function seedJobs(prisma: SeedPrisma): Promise<void> {
 }
 
 export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
+  await ensureDefaultUser(prisma);
   await prisma.skillTag.deleteMany();
   await prisma.projectExperience.deleteMany();
   await prisma.resumeVersion.deleteMany();
@@ -67,6 +83,7 @@ export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
   for (const [index, version] of resumeVersions.entries()) {
     await prisma.resumeVersion.create({
       data: {
+        userId: DEFAULT_USER_ID,
         name: version.name,
         target: version.target,
         score: version.score,
@@ -80,6 +97,7 @@ export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
   for (const [index, experience] of projectExperiences.entries()) {
     await prisma.projectExperience.create({
       data: {
+        userId: DEFAULT_USER_ID,
         title: experience.title,
         detail: experience.detail,
         tags: JSON.stringify(experience.tags),
@@ -91,6 +109,7 @@ export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
   for (const [index, label] of skillTags.entries()) {
     await prisma.skillTag.create({
       data: {
+        userId: DEFAULT_USER_ID,
         label,
         sortOrder: index,
       },
@@ -99,6 +118,7 @@ export async function seedResumeData(prisma: SeedPrisma): Promise<void> {
 }
 
 export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
+  await ensureDefaultUser(prisma);
   await prisma.improvementItem.deleteMany();
   await prisma.reviewQuestion.deleteMany();
   await prisma.reviewRecord.deleteMany();
@@ -112,6 +132,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of analysisKeywords.entries()) {
     await prisma.analysisKeyword.create({
       data: {
+        userId: DEFAULT_USER_ID,
         label: item.label,
         weight: item.weight,
         score: item.score,
@@ -123,6 +144,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, text] of analysisRecommendations.entries()) {
     await prisma.analysisRecommendation.create({
       data: {
+        userId: DEFAULT_USER_ID,
         text,
         sortOrder: index,
       },
@@ -132,6 +154,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of analysisCitations.entries()) {
     await prisma.analysisCitation.create({
       data: {
+        userId: DEFAULT_USER_ID,
         source: item.source,
         quote: item.quote,
         reason: item.reason,
@@ -143,6 +166,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of upcomingInterviews.entries()) {
     await prisma.upcomingInterview.create({
       data: {
+        userId: DEFAULT_USER_ID,
         role: item.role,
         company: item.company,
         time: item.time,
@@ -156,6 +180,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of interviewQuestions.entries()) {
     await prisma.interviewQuestion.create({
       data: {
+        userId: DEFAULT_USER_ID,
         topic: item.topic,
         question: item.question,
         level: item.level,
@@ -167,6 +192,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, text] of interviewFocus.entries()) {
     await prisma.interviewFocusItem.create({
       data: {
+        userId: DEFAULT_USER_ID,
         text,
         sortOrder: index,
       },
@@ -176,6 +202,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of reviewRecords.entries()) {
     await prisma.reviewRecord.create({
       data: {
+        userId: DEFAULT_USER_ID,
         company: item.company,
         role: item.role,
         round: item.round,
@@ -190,6 +217,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of reviewQuestions.entries()) {
     await prisma.reviewQuestion.create({
       data: {
+        userId: DEFAULT_USER_ID,
         topic: item.topic,
         question: item.question,
         sortOrder: index,
@@ -200,6 +228,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   for (const [index, item] of improvementPlan.entries()) {
     await prisma.improvementItem.create({
       data: {
+        userId: DEFAULT_USER_ID,
         title: item.title,
         detail: item.detail,
         status: item.status,
@@ -213,7 +242,7 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
 // retrieval has traceable chunks to bind AI citations against. JD fragments
 // stay lazy (built per job at generation time), so this only covers globals.
 export async function seedEvidenceIndex(prisma: SeedPrisma): Promise<void> {
-  await rebuildEvidenceIndex(prisma);
+  await rebuildEvidenceIndex(DEFAULT_USER_ID, prisma);
 }
 
 export async function seedAll(prisma: SeedPrisma): Promise<void> {
