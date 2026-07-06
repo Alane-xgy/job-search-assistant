@@ -20,8 +20,8 @@
 | 岗位追踪 | `/` | 投递概览、状态管道、岗位列表、搜索、状态筛选、岗位详情 | `Job` 已通过 Prisma + SQLite 持久化，支持 CRUD |
 | 简历库 | `/resume` | 简历版本、项目经历、技能标签、可被 RAG 引用的经历证据 | `ResumeVersion / ProjectExperience / SkillTag` 已落库，支持 `GET /api/resume` 和 `PUT /api/resume` |
 | AI 分析 | `/analysis` | 岗位匹配报告、关键词权重、简历优化建议、引用来源 | 已通过 `GET /api/workbench` + `PUT /api/workbench/analysis` 可编辑持久化；`POST /api/workbench/analysis/generate` 基于选中岗位 + 简历生成结构化预览，用户审阅后经现有 PUT 落库 |
-| 面试准备 | `/interview` | 即将面试、AI 面试题、复习重点 | 已通过 `GET /api/workbench` + `PUT /api/workbench/interview` 可编辑持久化 |
-| 复盘 | `/review` | 面试记录、问题回顾、改进计划 | 已通过 `GET /api/workbench` + `PUT /api/workbench/review` 可编辑持久化 |
+| 面试准备 | `/interview` | 即将面试、AI 面试题、复习重点 | 已通过 `GET /api/workbench` + `PUT /api/workbench/interview` 可编辑持久化；`POST /api/workbench/interview/generate` 基于选中岗位 + 简历生成题目 + 复习重点预览，用户审阅后经现有 PUT 落库 |
+| 复盘 | `/review` | 面试记录、问题回顾、改进计划 | 已通过 `GET /api/workbench` + `PUT /api/workbench/review` 可编辑持久化；`POST /api/workbench/review/generate` 基于选中岗位 + 简历生成问题回顾 + 改进计划预览，用户审阅后经现有 PUT 落库 |
 | 上传解析 | `/import` | 简历 PDF/文本、JD 文本、面试记录文本的解析预览与追加 | `POST /api/import/resume`、`POST /api/import/jd`、`POST /api/import/interview` 规则解析生成预览，确认后经现有写入端点追加 |
 
 右侧 InsightPanel 随当前页面和选中岗位派生 AI 洞察。
@@ -67,7 +67,7 @@
 |---|---|---|---|---|
 | P0 | Phase 3B 扩展：Workbench 写入 | ✅ 已完成：为 `Analysis / Interview / Review` 增加编辑态、分模块保存 API、验证脚本和错误处理。 | 现有 Workbench 九表与 `GET /api/workbench`。 | 已完成 |
 | P1 | Phase 3B 扩展：上传解析入口 | ✅ 已完成：简历 PDF/文本、JD 文本、面试记录三种输入，规则解析预览，用户确认后追加保存；解析层预留 `ParseProvider` LLM 接口。 | Resume/Job 已持久化。 | 已完成 |
-| P1 | Phase 3C：LLM 结构化生成 | 🔶 部分完成（仅 AI 分析）：`AnalysisProvider` 接口 + 真实 LLM + 规则桩降级，`POST /api/workbench/analysis/generate` 生成分析预览，用户审阅后落库。面试题、复盘生成仍待做。 | 上传解析入口、稳定的数据结构。 | 分析已完成；面试/复盘生成 1-2 天 |
+| P1 | Phase 3C：LLM 结构化生成 | ✅ 已完成：分析 / 面试题 / 复盘三条生成链路都走 `*Provider` 接口 + 真实 LLM + 规则桩降级，`POST /api/workbench/{analysis,interview,review}/generate` 各自生成结构化预览，用户审阅后经现有 PUT 落库；共享工具收敛到 `generation.ts`。 | 上传解析入口、稳定的数据结构。 | 已完成 |
 | P2 | Phase 3C：RAG 证据检索 | 建立简历/JD/复盘片段索引，给 AI 建议绑定可追溯证据。 | LLM 输出结构、证据数据模型。 | 2-3 天 |
 | P3 | Phase 4：产品化上线 | 加认证、多用户隔离、部署、备份、监控和权限边界。 | 单用户 MVP 稳定。 | 3-5 天 |
 

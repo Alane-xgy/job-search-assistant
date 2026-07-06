@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Save, Trash2, Wand2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -82,6 +82,11 @@ export function ReviewEditor({ initialData, loadError }: ReviewEditorProps) {
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<{ id: string; title: string; company: string }[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [generateNotice, setGenerateNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setDisplayData(initialData);
@@ -89,6 +94,58 @@ export function ReviewEditor({ initialData, loadError }: ReviewEditorProps) {
       setDraft(createDraft(initialData));
     }
   }, [initialData]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/jobs")
+      .then((response) => response.json())
+      .then((data: { jobs?: { id: string; title: string; company: string }[] }) => {
+        if (active) setJobs(data.jobs ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function generateReview() {
+    if (!selectedJobId) {
+      setGenerateError("请先选择一个岗位");
+      return;
+    }
+    setGenerateError(null);
+    setGenerateNotice(null);
+    setGenerating(true);
+    try {
+      const response = await fetch("/api/workbench/review/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: selectedJobId }),
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { preview?: ReviewData; source?: string; error?: string }
+        | null;
+      if (!response.ok || !body?.preview) {
+        throw new Error(body?.error ?? "AI 生成失败");
+      }
+      // Preserve the user's own interview records; only replace generated sections.
+      const generated = createDraft(body.preview);
+      setDraft((current) => ({
+        records: current.records,
+        questions: generated.questions,
+        improvementPlan: generated.improvementPlan,
+      }));
+      setEditing(true);
+      setSaveError(null);
+      if (body.source === "stub") {
+        setGenerateNotice("当前未配置模型，已用示例规则生成，请审阅后再保存。");
+      }
+    } catch (error) {
+      setGenerateError(error instanceof Error ? error.message : "AI 生成失败");
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   function nextKey(prefix: string): string {
     keyCounter.current += 1;

@@ -63,6 +63,22 @@ function generateJsonRequest(body: unknown): Request {
   });
 }
 
+function interviewGenerateJsonRequest(body: unknown): Request {
+  return new Request("http://local.test/api/workbench/interview/generate", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function reviewGenerateJsonRequest(body: unknown): Request {
+  return new Request("http://local.test/api/workbench/review/generate", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -167,6 +183,12 @@ async function main(): Promise<void> {
       POST?: (request: Request) => Promise<Response>;
     };
     const analysisGenerate = (await import("../src/app/api/workbench/analysis/generate/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const interviewGenerate = (await import("../src/app/api/workbench/interview/generate/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const reviewGenerate = (await import("../src/app/api/workbench/review/generate/route")) as {
       POST?: (request: Request) => Promise<Response>;
     };
 
@@ -1040,6 +1062,173 @@ async function main(): Promise<void> {
       "generate must not change persisted analysis keyword count",
     );
     log("POST /api/workbench/analysis/generate does not persist to the database");
+
+    // ---- AI interview-prep generation (stub path only, no network/key) ----
+
+    const interviewGen = await import("../src/lib/interview-generate");
+    const reviewGen = await import("../src/lib/review-generate");
+    const { validateInterviewInput, validateReviewInput } = await import(
+      "../src/lib/workbench-data"
+    );
+
+    const genStubInput = {
+      job: {
+        title: "AI 产品实习生",
+        company: "云端智能",
+        city: "上海",
+        jd: "负责 RAG 证据链设计，需要 TypeScript、Next.js、Prisma 经验。",
+      },
+      resumeSkills: ["TypeScript", "Next.js", "Go"],
+      resumeProjects: [
+        { title: "AI 求职助手", detail: "用 Next.js 和 Prisma 打通持久化。", tags: ["Next.js", "Prisma"] },
+      ],
+    };
+
+    const interviewStub = await interviewGen.stubInterviewProvider.generate(
+      genStubInput as never,
+    );
+    assertEqual(
+      (interviewStub.upcomingInterviews as unknown[]).length,
+      0,
+      "interview stub must leave upcomingInterviews empty (user schedule)",
+    );
+    assert(
+      interviewStub.questions.length > 0,
+      "interview stub should produce at least one question",
+    );
+    assert(
+      validateInterviewInput(interviewStub).ok,
+      "interview stub output should pass validateInterviewInput",
+    );
+    log("stubInterviewProvider produces deterministic, valid interview prep");
+
+    const reviewStub = await reviewGen.stubReviewProvider.generate(genStubInput as never);
+    assertEqual(
+      (reviewStub.records as unknown[]).length,
+      0,
+      "review stub must leave records empty (real outcomes)",
+    );
+    assert(
+      reviewStub.improvementPlan.length > 0,
+      "review stub should produce at least one improvement item",
+    );
+    assert(
+      validateReviewInput(reviewStub).ok,
+      "review stub output should pass validateReviewInput",
+    );
+    log("stubReviewProvider produces deterministic, valid review plan");
+
+    assert(
+      typeof interviewGenerate.POST === "function",
+      "POST /api/workbench/interview/generate should be implemented",
+    );
+
+    const missingInterviewJob = await interviewGenerate.POST!(
+      interviewGenerateJsonRequest({}),
+    );
+    assertEqual(missingInterviewJob.status, 400, "interview generate without jobId should return 400");
+
+    const unknownInterviewJob = await interviewGenerate.POST!(
+      interviewGenerateJsonRequest({ jobId: "does-not-exist" }),
+    );
+    assertEqual(
+      unknownInterviewJob.status,
+      400,
+      "interview generate with unknown jobId should return 400",
+    );
+
+    // Snapshot persisted interview before generation to prove no-persist.
+    const beforeInterviewGen = (await readJson(await workbench.GET())).interview as JsonObject;
+    const beforeInterviewQuestionCount = (beforeInterviewGen.questions as JsonObject[]).length;
+
+    const interviewGenerateResponse = await interviewGenerate.POST!(
+      interviewGenerateJsonRequest({ jobId: createdAnalysisJobId }),
+    );
+    assertEqual(
+      interviewGenerateResponse.status,
+      200,
+      "interview generate with valid jobId should return 200",
+    );
+    const interviewGenerateBody = await readJson(interviewGenerateResponse);
+    assertEqual(
+      interviewGenerateBody.source,
+      "stub",
+      "no-key environment should use the interview stub provider",
+    );
+    const interviewPreview = interviewGenerateBody.preview as JsonObject;
+    assert(
+      (interviewPreview.questions as JsonObject[]).length > 0,
+      "interview generate preview should include questions",
+    );
+    assert(
+      validateInterviewInput(interviewPreview).ok,
+      "interview generate preview should pass validateInterviewInput",
+    );
+    log("POST /api/workbench/interview/generate returns a valid stub preview");
+
+    const afterInterviewGen = (await readJson(await workbench.GET())).interview as JsonObject;
+    assertEqual(
+      (afterInterviewGen.questions as JsonObject[]).length,
+      beforeInterviewQuestionCount,
+      "interview generate must not change persisted interview question count",
+    );
+    log("POST /api/workbench/interview/generate does not persist to the database");
+
+    // ---- AI review generation (stub path only, no network/key) ----
+
+    assert(
+      typeof reviewGenerate.POST === "function",
+      "POST /api/workbench/review/generate should be implemented",
+    );
+
+    const missingReviewJob = await reviewGenerate.POST!(reviewGenerateJsonRequest({}));
+    assertEqual(missingReviewJob.status, 400, "review generate without jobId should return 400");
+
+    const unknownReviewJob = await reviewGenerate.POST!(
+      reviewGenerateJsonRequest({ jobId: "does-not-exist" }),
+    );
+    assertEqual(
+      unknownReviewJob.status,
+      400,
+      "review generate with unknown jobId should return 400",
+    );
+
+    // Snapshot persisted review before generation to prove no-persist.
+    const beforeReviewGen = (await readJson(await workbench.GET())).review as JsonObject;
+    const beforeImprovementCount = (beforeReviewGen.improvementPlan as JsonObject[]).length;
+
+    const reviewGenerateResponse = await reviewGenerate.POST!(
+      reviewGenerateJsonRequest({ jobId: createdAnalysisJobId }),
+    );
+    assertEqual(
+      reviewGenerateResponse.status,
+      200,
+      "review generate with valid jobId should return 200",
+    );
+    const reviewGenerateBody = await readJson(reviewGenerateResponse);
+    assertEqual(
+      reviewGenerateBody.source,
+      "stub",
+      "no-key environment should use the review stub provider",
+    );
+    const reviewPreview = reviewGenerateBody.preview as JsonObject;
+    assert(
+      (reviewPreview.improvementPlan as JsonObject[]).length > 0,
+      "review generate preview should include an improvement plan",
+    );
+    assert(
+      validateReviewInput(reviewPreview).ok,
+      "review generate preview should pass validateReviewInput",
+    );
+    log("POST /api/workbench/review/generate returns a valid stub preview");
+
+    const afterReviewGen = (await readJson(await workbench.GET())).review as JsonObject;
+    assertEqual(
+      (afterReviewGen.improvementPlan as JsonObject[]).length,
+      beforeImprovementCount,
+      "review generate must not change persisted improvement plan count",
+    );
+    log("POST /api/workbench/review/generate does not persist to the database");
   } finally {
     await prisma?.$disconnect();
     if (tempDir) {

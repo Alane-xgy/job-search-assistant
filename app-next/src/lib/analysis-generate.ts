@@ -4,7 +4,13 @@ import { getResumeData } from "@/lib/resume-data";
 import { prisma } from "@/lib/prisma";
 import { rowToJob, type JobRow } from "@/lib/job-serialize";
 import type { Job } from "@/types";
-import { hasLlmKey, chatJson, LlmError } from "@/lib/llm-client";
+import { chatJson, LlmError } from "@/lib/llm-client";
+import {
+  clampScore,
+  resolveProvider,
+  tokenize,
+  type GenerationSource,
+} from "@/lib/generation";
 
 // Structured AI analysis generation.
 //
@@ -21,7 +27,7 @@ export interface AnalysisGenerationInput {
   resumeProjects: { title: string; detail: string; tags: string[] }[];
 }
 
-export type AnalysisSource = "llm" | "stub";
+export type AnalysisSource = GenerationSource;
 
 export interface AnalysisGenerationResult {
   data: AnalysisData;
@@ -29,23 +35,7 @@ export interface AnalysisGenerationResult {
 }
 
 export interface AnalysisProvider {
-  source: AnalysisSource;
   generate(input: AnalysisGenerationInput): Promise<AnalysisData>;
-}
-
-// ---- Shared helpers ----
-
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^a-z0-9一-鿿]+/i)
-    .map((token) => token.trim())
-    .filter((token) => token.length > 1);
-}
-
-function clampScore(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 // ---- Rule-based stub provider ----
@@ -90,7 +80,6 @@ function stubGenerate(input: AnalysisGenerationInput): AnalysisData {
 }
 
 export const stubAnalysisProvider: AnalysisProvider = {
-  source: "stub",
   generate: async (input) => stubGenerate(input),
 };
 
@@ -143,14 +132,16 @@ async function llmGenerate(input: AnalysisGenerationInput): Promise<AnalysisData
 }
 
 export const llmAnalysisProvider: AnalysisProvider = {
-  source: "llm",
   generate: llmGenerate,
 };
 
 // ---- Provider resolution ----
 
-export function resolveAnalysisProvider(): AnalysisProvider {
-  return hasLlmKey() ? llmAnalysisProvider : stubAnalysisProvider;
+export function resolveAnalysisProvider(): {
+  provider: AnalysisProvider;
+  source: GenerationSource;
+} {
+  return resolveProvider(llmAnalysisProvider, stubAnalysisProvider);
 }
 
 // ---- Input assembly ----
@@ -179,7 +170,7 @@ export async function generateAnalysis(jobId: string): Promise<AnalysisGeneratio
   const input = await buildAnalysisInput(jobId);
   if (!input) return null;
 
-  const provider = resolveAnalysisProvider();
+  const { provider, source } = resolveAnalysisProvider();
   const data = await provider.generate(input);
-  return { data, source: provider.source };
+  return { data, source };
 }

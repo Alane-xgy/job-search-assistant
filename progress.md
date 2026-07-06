@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-07-07 - Extend generation to interview and review
+
+- Implemented slice A of `docs/superpowers/plans/2026-07-07-generation-and-rag.md`: extended LLM structured generation from Analysis to Interview and Review, following the same provider-boundary + stub-fallback + preview-only + RED/GREEN rhythm.
+- Added `app-next/src/lib/generation.ts` as a shared-helper module (`tokenize`, `clampScore`, generic `resolveProvider(llm, stub)`) so the three generation modules stay symmetric without duplicating the `hasLlmKey()` branch. Refactored `analysis-generate.ts` to consume it; behavior unchanged, guarded by the existing `verify:api` analysis assertions.
+- Added `app-next/src/lib/interview-generate.ts` and `review-generate.ts`, each mirroring `analysis-generate.ts`: a provider interface, a deterministic rule-based stub, a real LLM provider (output validated by the existing `validateInterviewInput` / `validateReviewInput`), `resolve*Provider()`, `build*Input(jobId)`, and `generate*(jobId)`.
+- Generation scope is deliberately narrow: interview generates only `questions` + `focusItems` (leaving `upcomingInterviews` empty — that is the user's own schedule); review generates only `questions` + `improvementPlan` (leaving `records` empty — those are the user's real interview outcomes). The stub intersects JD tokens with resume skills/project tags to derive topics and derives the improvement plan from the JD-vs-resume gap, with a fallback item so it always produces at least one entry.
+- Created the two preview-only routes `app-next/src/app/api/workbench/interview/generate/route.ts` and `review/generate/route.ts`, symmetric to the analysis generate route: 400 for missing/unknown `jobId`, 502 on generation/validation failure, `{ preview, source }` on success, `force-dynamic`, never persisting.
+- Wired the generation entry into `InterviewEditor.tsx` and `ReviewEditor.tsx`: a job `<select>` (fetched from `/api/jobs`) + "AI 生成" button in the non-editing header, loading the preview into the draft and entering edit mode with a stub-source notice; the interview flow preserves the user's own `upcomingInterviews` and only replaces the generated sections.
+- Extended `app-next/scripts/verify-api.ts` test-first: stub-determinism + `validate*Input` assertions for both modules (asserting the user-owned sections stay empty), and generate-route assertions covering 400 (missing/unknown job), 200 stub preview, `source === "stub"`, valid preview, and a no-persist check (`GET /api/workbench` module count unchanged after generation). Both paths use no network or key. Cleaned up two duplicate request-builder helpers left from an intermediate edit, keeping only `interviewGenerateJsonRequest` / `reviewGenerateJsonRequest`.
+- Verification: `npm run verify:api` passed with all existing checks plus the four new interview/review checks; `npm run build` passed with `/api/workbench/interview/generate` and `/api/workbench/review/generate` dynamic in the build output.
+- Scope: RAG chunk retrieval + `sourceId` binding (slice B), auth, and multi-user isolation remain later work.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed interview/review generation slice.
+
 ## 2026-07-06 - LLM analysis generation (provider boundary + stub fallback)
 
 - Implemented the P1 LLM analysis-generation slice from `docs/superpowers/plans/2026-07-06-llm-analysis.md`, following its RED/GREEN verification order.
