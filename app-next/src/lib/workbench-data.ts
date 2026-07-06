@@ -85,6 +85,18 @@ function readStringList(value: unknown, fieldName: string, errors: string[]): st
     .filter(Boolean);
 }
 
+// Optional string: absent/undefined is fine (returns undefined); if present it
+// must be a string. Used for the citation RAG traceability fields.
+function readOptionalString(value: unknown, fieldName: string, errors: string[]): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") {
+    errors.push(`${fieldName} 必须是字符串`);
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function validateAnalysisInput(body: unknown): WorkbenchValidationResult<AnalysisData> {
   if (!isRecord(body)) {
     return { ok: false, errors: ["请求体必须是 JSON 对象"] };
@@ -112,11 +124,18 @@ export function validateAnalysisInput(body: unknown): WorkbenchValidationResult<
       return [];
     }
 
+    // sourceId / sourceType are optional RAG traceability anchors: present only
+    // when the citation is bound to a real evidence chunk. They pass through
+    // unchanged so a traceable citation survives save/read.
+    const sourceId = readOptionalString(item.sourceId, `citations[${index}].sourceId`, errors);
+    const sourceType = readOptionalString(item.sourceType, `citations[${index}].sourceType`, errors);
     return [
       {
         source: readRequiredString(item.source, `citations[${index}].source`, errors),
         quote: readRequiredString(item.quote, `citations[${index}].quote`, errors),
         reason: readRequiredString(item.reason, `citations[${index}].reason`, errors),
+        ...(sourceId ? { sourceId } : {}),
+        ...(sourceType ? { sourceType } : {}),
       },
     ];
   });
@@ -239,7 +258,13 @@ export async function getAnalysisData(): Promise<AnalysisData> {
   return {
     keywords: keywords.map(({ label, weight, score }) => ({ label, weight, score })),
     recommendations: recommendations.map((item) => item.text),
-    citations: citations.map(({ source, quote, reason }) => ({ source, quote, reason })),
+    citations: citations.map(({ source, quote, reason, sourceId, sourceType }) => ({
+      source,
+      quote,
+      reason,
+      ...(sourceId ? { sourceId } : {}),
+      ...(sourceType ? { sourceType } : {}),
+    })),
   };
 }
 
@@ -330,6 +355,8 @@ export async function saveAnalysisData(input: AnalysisData): Promise<AnalysisDat
           source: item.source,
           quote: item.quote,
           reason: item.reason,
+          sourceId: item.sourceId ?? "",
+          sourceType: item.sourceType ?? "",
           sortOrder: index,
         })),
       });

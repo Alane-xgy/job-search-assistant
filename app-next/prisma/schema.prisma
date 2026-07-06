@@ -90,6 +90,11 @@ model AnalysisCitation {
   source    String
   quote     String
   reason    String
+  // RAG traceability: when a citation is bound to a real evidence chunk,
+  // sourceId is that EvidenceChunk.id and sourceType echoes its kind. Empty
+  // strings mean the citation is model-generated "weak evidence" (待验证).
+  sourceId   String  @default("")
+  sourceType String  @default("")
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -155,4 +160,24 @@ model ImprovementItem {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Retrievable evidence fragments for RAG. rebuildEvidenceIndex() clears and
+// rebuilds these rows from resume/skill/review data; indexJobJd() adds per-job
+// JD fragments. Generation retrieves the best-matching chunk so AI citations
+// carry a traceable sourceId back to the real source row.
+model EvidenceChunk {
+  id         String   @id @default(cuid())
+  sourceType String // "resume_project" | "skill" | "jd" | "review"
+  sourceId   String // originating row id; synthetic id for aggregates
+  sourceRef  String // human-readable source label, e.g. "项目经历 · AI 求职助手"
+  content    String // fragment body (retrieved and quoted)
+  keywords   String   @default("[]") // JSON string of pre-extracted lowercased keywords
+  jobId      String? // JD fragments bind to a job; others are global (null)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([jobId])
+  @@index([sourceType])
 }

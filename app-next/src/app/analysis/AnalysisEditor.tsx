@@ -582,7 +582,18 @@ export function AnalysisEditor({ initialData, loadError }: AnalysisEditorProps) 
             : citations.map((item, i) => (
                 <div key={i} className="rounded-panel border border-border-subtle p-3">
                   <div className="flex justify-between gap-3">
-                    <strong className="text-[13px] leading-5">{item.source}</strong>
+                    <span className="flex items-center gap-2">
+                      <strong className="text-[13px] leading-5">{item.source}</strong>
+                      {item.sourceId ? (
+                        <Badge variant="success" size="sm" className="shrink-0">
+                          可追溯
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning" size="sm" className="shrink-0">
+                          待验证
+                        </Badge>
+                      )}
+                    </span>
                     <span className="text-xs text-ink-muted">{item.reason}</span>
                   </div>
                   <p className="m-0 mt-2 rounded-panel bg-surface-soft p-3 text-[13px] leading-[21px] text-ink-muted">

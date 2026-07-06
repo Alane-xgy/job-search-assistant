@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { rebuildEvidenceIndex } from "../src/lib/evidence-index";
 import {
   analysisCitations,
   analysisKeywords,
@@ -30,6 +31,8 @@ export type SeedPrisma = Pick<
   | "reviewRecord"
   | "reviewQuestion"
   | "improvementItem"
+  | "evidenceChunk"
+  | "$transaction"
 >;
 
 export async function seedJobs(prisma: SeedPrisma): Promise<void> {
@@ -206,8 +209,16 @@ export async function seedWorkbenchData(prisma: SeedPrisma): Promise<void> {
   }
 }
 
+// Rebuild the evidence index after resume/review data is seeded so RAG
+// retrieval has traceable chunks to bind AI citations against. JD fragments
+// stay lazy (built per job at generation time), so this only covers globals.
+export async function seedEvidenceIndex(prisma: SeedPrisma): Promise<void> {
+  await rebuildEvidenceIndex(prisma);
+}
+
 export async function seedAll(prisma: SeedPrisma): Promise<void> {
   await seedJobs(prisma);
   await seedResumeData(prisma);
   await seedWorkbenchData(prisma);
+  await seedEvidenceIndex(prisma);
 }

@@ -11,6 +11,7 @@ import {
   tokenize,
   type GenerationSource,
 } from "@/lib/generation";
+import { indexJobJd, retrieveEvidence } from "@/lib/evidence-index";
 
 // Structured AI analysis generation.
 //
@@ -164,6 +165,53 @@ export async function buildAnalysisInput(jobId: string): Promise<AnalysisGenerat
   };
 }
 
+// ---- Evidence binding (RAG) ----
+//
+// After a provider produces citations, match each one against the retrievable
+// evidence index. A hit above threshold rewrites the citation to quote the real
+// chunk and carries its EvidenceChunk.id as `sourceId` (with `sourceType`) so
+// the UI can trace it back. A miss is marked 待验证 (weak evidence) and never
+// pretends to be sourced.
+
+const EVIDENCE_SCORE_THRESHOLD = 1;
+
+async function bindCitations(
+  citations: AnalysisData["citations"],
+  jobId: string,
+): Promise<AnalysisData["citations"]> {
+  const bound: AnalysisData["citations"] = [];
+
+  for (const citation of citations) {
+    // Query with the citation's own text so the match reflects its content.
+    const query = `${citation.quote} ${citation.source}`;
+    const hits = await retrieveEvidence(query, { jobId, limit: 1 });
+    const best = hits[0];
+
+    if (best && best.score >= EVIDENCE_SCORE_THRESHOLD) {
+      // Anchor the citation to the EvidenceChunk row itself; the chunk in turn
+      // carries sourceId/sourceRef back to the originating resume/JD/review row.
+      bound.push({
+        source: best.chunk.sourceRef,
+        quote: best.chunk.content,
+        reason: citation.reason,
+        sourceId: best.chunk.id,
+        sourceType: best.chunk.sourceType,
+      });
+    } else {
+      // No traceable evidence: keep the text but flag it as unverified.
+      bound.push({
+        source: citation.source.includes("待验证")
+          ? citation.source
+          : `${citation.source}（待验证）`,
+        quote: citation.quote,
+        reason: citation.reason,
+      });
+    }
+  }
+
+  return bound;
+}
+
 // ---- Top-level generation entry ----
 
 export async function generateAnalysis(jobId: string): Promise<AnalysisGenerationResult | null> {
@@ -172,5 +220,10 @@ export async function generateAnalysis(jobId: string): Promise<AnalysisGeneratio
 
   const { provider, source } = resolveAnalysisProvider();
   const data = await provider.generate(input);
-  return { data, source };
+
+  // Ensure this job's JD fragments exist, then bind citations to real evidence.
+  await indexJobJd(jobId);
+  const citations = await bindCitations(data.citations, jobId);
+
+  return { data: { ...data, citations }, source };
 }

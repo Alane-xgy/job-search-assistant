@@ -79,6 +79,10 @@ function reviewGenerateJsonRequest(body: unknown): Request {
   });
 }
 
+function reindexJsonRequest(): Request {
+  return new Request("http://local.test/api/evidence/reindex", { method: "POST" });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -189,6 +193,9 @@ async function main(): Promise<void> {
       POST?: (request: Request) => Promise<Response>;
     };
     const reviewGenerate = (await import("../src/app/api/workbench/review/generate/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const evidenceReindex = (await import("../src/app/api/evidence/reindex/route")) as {
       POST?: (request: Request) => Promise<Response>;
     };
 
@@ -1229,6 +1236,119 @@ async function main(): Promise<void> {
       "review generate must not change persisted improvement plan count",
     );
     log("POST /api/workbench/review/generate does not persist to the database");
+
+    // ---- RAG evidence retrieval (EvidenceChunk + traceable sourceId) ----
+
+    const evidenceIndex = await import("../src/lib/evidence-index");
+
+    // Rebuild the global evidence index from the current DB rows.
+    assert(
+      typeof evidenceReindex.POST === "function",
+      "POST /api/evidence/reindex should be implemented",
+    );
+    const reindexResponse = await evidenceReindex.POST!(
+      new Request("http://local.test/api/evidence/reindex", { method: "POST" }),
+    );
+    assertEqual(reindexResponse.status, 200, "POST /api/evidence/reindex should return 200");
+
+    const chunkRows = await prisma.evidenceChunk.findMany();
+    assert(chunkRows.length > 0, "reindex should produce evidence chunks");
+    assert(
+      chunkRows.every(
+        (row) =>
+          typeof row.sourceId === "string" &&
+          row.sourceId.length > 0 &&
+          typeof row.sourceType === "string" &&
+          row.sourceType.length > 0,
+      ),
+      "every evidence chunk should carry a non-empty sourceId and sourceType",
+    );
+    log("POST /api/evidence/reindex builds evidence chunks with traceable anchors");
+
+    // retrieveEvidence finds the resume project chunk and anchors to the real row.
+    const projectRow = await prisma.projectExperience.findFirst({
+      orderBy: [{ sortOrder: "asc" }],
+    });
+    assert(projectRow !== null, "a persisted resume project should exist for retrieval");
+    const hits = await evidenceIndex.retrieveEvidence(projectRow!.title, { limit: 5 });
+    assert(hits.length > 0, "retrieveEvidence should return hits for a known project title");
+    assertEqual(
+      hits[0]?.chunk.sourceType,
+      "resume_project",
+      "top retrieval hit for a project title should be a resume_project chunk",
+    );
+    assertEqual(
+      hits[0]?.chunk.sourceId,
+      projectRow!.id,
+      "top retrieval hit sourceId should point at the real project row",
+    );
+    log("retrieveEvidence returns the matching chunk anchored to its source row");
+
+    // Analysis generation now binds citations to real evidence chunks.
+    const boundGenResponse = await analysisGenerate.POST!(
+      generateJsonRequest({ jobId: createdAnalysisJobId }),
+    );
+    assertEqual(boundGenResponse.status, 200, "analysis generate should return 200 after reindex");
+    const boundPreview = (await readJson(boundGenResponse)).preview as JsonObject;
+    const boundCitations = boundPreview.citations as JsonObject[];
+    assert(boundCitations.length > 0, "analysis generate should still produce citations");
+
+    const tracedCitations = boundCitations.filter(
+      (citation) => typeof citation.sourceId === "string" && (citation.sourceId as string).length > 0,
+    );
+    assert(
+      tracedCitations.length > 0,
+      "at least one generated citation should be bound to a real evidence chunk",
+    );
+    const allChunkIds = new Set(
+      (await prisma.evidenceChunk.findMany({ select: { id: true } })).map((row) => row.id),
+    );
+    assert(
+      tracedCitations.every((citation) => allChunkIds.has(citation.sourceId as string)),
+      "no citation should reference a sourceId absent from EvidenceChunk (no orphans)",
+    );
+    assert(
+      boundCitations.every(
+        (citation) =>
+          (typeof citation.sourceId === "string" && (citation.sourceId as string).length > 0) ||
+          String(citation.source).includes("待验证"),
+      ),
+      "each citation must be either evidence-bound or marked 待验证",
+    );
+    log("analysis generation binds citations to traceable evidence sourceIds");
+
+    // sourceId / sourceType survive the PUT /api/workbench/analysis round-trip.
+    const tracedCitation = tracedCitations[0]!;
+    const passthroughPayload = {
+      keywords: [{ label: "Prisma", weight: "core", score: 88 }],
+      recommendations: ["Keep AI suggestions traceable to resume evidence."],
+      citations: [
+        {
+          source: tracedCitation.source,
+          quote: tracedCitation.quote,
+          reason: tracedCitation.reason,
+          sourceId: tracedCitation.sourceId,
+          sourceType: tracedCitation.sourceType,
+        },
+      ],
+    };
+    const putBound = await analysisWrite.PUT!(
+      workbenchJsonRequest("/api/workbench/analysis", passthroughPayload),
+    );
+    assertEqual(putBound.status, 200, "PUT analysis with sourceId should return 200");
+    const savedBound = (await readJson(await workbench.GET())).analysis as JsonObject;
+    const savedCitation = (savedBound.citations as JsonObject[])[0];
+    assertEqual(
+      savedCitation?.sourceId,
+      tracedCitation.sourceId,
+      "saved citation should preserve the evidence sourceId",
+    );
+    assertEqual(
+      savedCitation?.sourceType,
+      tracedCitation.sourceType,
+      "saved citation should preserve the evidence sourceType",
+    );
+    log("PUT /api/workbench/analysis persists citation sourceId and sourceType");
   } finally {
     await prisma?.$disconnect();
     if (tempDir) {
