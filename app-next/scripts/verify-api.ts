@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PrismaClient } from "@prisma/client";
+import { DEFAULT_USER_ID } from "../src/lib/current-user";
 
 type JsonObject = Record<string, unknown>;
 type PrismaHandle = PrismaClient;
@@ -81,6 +82,24 @@ function reviewGenerateJsonRequest(body: unknown): Request {
 
 function reindexJsonRequest(): Request {
   return new Request("http://local.test/api/evidence/reindex", { method: "POST" });
+}
+
+// Header-less GET request: resolveUserId falls back to DEFAULT_USER_ID, so these
+// exercise the "frontend sends no header → default user" regression path.
+function getRequest(): Request {
+  return new Request("http://local.test/api");
+}
+
+// Build a request that declares a specific user via the x-user-id header. Used
+// by the cross-user isolation assertions to prove data is partitioned per user.
+// NOTE: x-user-id is forgeable — this is an isolation conduit, not auth.
+function asUser(userId: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers);
+  headers.set("x-user-id", userId);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return new Request("http://local.test/api", { ...init, headers });
 }
 
 function log(message: string): void {
@@ -199,7 +218,7 @@ async function main(): Promise<void> {
       POST?: (request: Request) => Promise<Response>;
     };
 
-    const initial = await collection.GET();
+    const initial = await collection.GET(getRequest());
     assertEqual(initial.status, 200, "GET /api/jobs should return 200");
     assertEqual(
       ((await readJson(initial)).jobs as unknown[]).length,
@@ -208,7 +227,7 @@ async function main(): Promise<void> {
     );
     log("GET /api/jobs returns an empty list on a fresh database");
 
-    const emptyResumeResponse = await resume.GET();
+    const emptyResumeResponse = await resume.GET(getRequest());
     assertEqual(emptyResumeResponse.status, 200, "GET /api/resume should return 200");
     const emptyResume = await readJson(emptyResumeResponse);
     assertEqual(
@@ -228,7 +247,7 @@ async function main(): Promise<void> {
     );
     log("GET /api/resume returns empty arrays on a fresh database");
 
-    const emptyWorkbenchResponse = await workbench.GET();
+    const emptyWorkbenchResponse = await workbench.GET(getRequest());
     assertEqual(emptyWorkbenchResponse.status, 200, "GET /api/workbench should return 200");
     const emptyWorkbench = await readJson(emptyWorkbenchResponse);
     const emptyAnalysis = emptyWorkbench.analysis as JsonObject;
@@ -284,7 +303,7 @@ async function main(): Promise<void> {
     const { seedResumeData } = await import("../prisma/seed-data");
     await seedResumeData(prisma);
 
-    const seededResumeResponse = await resume.GET();
+    const seededResumeResponse = await resume.GET(getRequest());
     assertEqual(seededResumeResponse.status, 200, "seeded GET /api/resume should return 200");
     const seededResume = await readJson(seededResumeResponse);
     const seededVersions = seededResume.resumeVersions as JsonObject[];
@@ -314,7 +333,7 @@ async function main(): Promise<void> {
     const { seedWorkbenchData } = await import("../prisma/seed-data");
     await seedWorkbenchData(prisma);
 
-    const seededWorkbenchResponse = await workbench.GET();
+    const seededWorkbenchResponse = await workbench.GET(getRequest());
     assertEqual(seededWorkbenchResponse.status, 200, "seeded GET /api/workbench should return 200");
     const seededWorkbench = await readJson(seededWorkbenchResponse);
     const seededAnalysis = seededWorkbench.analysis as JsonObject;
@@ -395,7 +414,7 @@ async function main(): Promise<void> {
       "PUT analysis should save citations",
     );
 
-    const roundTripAnalysis = await readJson(await workbench.GET());
+    const roundTripAnalysis = await readJson(await workbench.GET(getRequest()));
     const savedAnalysis = roundTripAnalysis.analysis as JsonObject;
     assertEqual(
       (savedAnalysis.keywords as JsonObject[])[1]?.score,
@@ -463,7 +482,7 @@ async function main(): Promise<void> {
       "PUT interview should save focus items",
     );
 
-    const roundTripInterview = await readJson(await workbench.GET());
+    const roundTripInterview = await readJson(await workbench.GET(getRequest()));
     const savedInterview = roundTripInterview.interview as JsonObject;
     assertEqual(
       (savedInterview.questions as JsonObject[])[1]?.level,
@@ -533,7 +552,7 @@ async function main(): Promise<void> {
     assertEqual(putReviewQuestions.length, 1, "PUT review should replace questions");
     assertEqual(putImprovements[1]?.status, "Todo", "PUT review should preserve improvement order");
 
-    const roundTripReview = await readJson(await workbench.GET());
+    const roundTripReview = await readJson(await workbench.GET(getRequest()));
     const savedReview = roundTripReview.review as JsonObject;
     assertEqual(
       (savedReview.improvementPlan as JsonObject[])[0]?.title,
@@ -604,7 +623,7 @@ async function main(): Promise<void> {
     assertEqual(putSkillTags[0], "TypeScript", "PUT should preserve skill tag order");
     log("PUT /api/resume replaces all resume tables");
 
-    const roundTripResumeResponse = await resume.GET();
+    const roundTripResumeResponse = await resume.GET(getRequest());
     assertEqual(roundTripResumeResponse.status, 200, "GET after PUT /api/resume should return 200");
     const roundTripResume = await readJson(roundTripResumeResponse);
     const roundTripVersions = roundTripResume.resumeVersions as JsonObject[];
@@ -678,7 +697,7 @@ async function main(): Promise<void> {
     assertEqual(created.matchScore, 88, "created matchScore should round-trip");
     log("POST /api/jobs creates a persisted job");
 
-    const listAfterCreate = await collection.GET();
+    const listAfterCreate = await collection.GET(getRequest());
     const listedJobs = (await readJson(listAfterCreate)).jobs as JsonObject[];
     assertEqual(listedJobs.length, 1, "created job should appear in list");
     assertEqual(listedJobs[0]?.id, created.id, "listed job id should match created job");
@@ -716,7 +735,7 @@ async function main(): Promise<void> {
     assertEqual((await readJson(deleteResponse)).ok, true, "DELETE should return ok true");
     log("DELETE /api/jobs/[id] removes the job");
 
-    const listAfterDelete = await collection.GET();
+    const listAfterDelete = await collection.GET(getRequest());
     assertEqual(
       ((await readJson(listAfterDelete)).jobs as unknown[]).length,
       0,
@@ -1041,7 +1060,7 @@ async function main(): Promise<void> {
     assertEqual(unknownJob.status, 400, "generate with unknown jobId should return 400");
 
     // Snapshot persisted analysis before generation to prove no-persist.
-    const beforeGen = (await readJson(await workbench.GET())).analysis as JsonObject;
+    const beforeGen = (await readJson(await workbench.GET(getRequest()))).analysis as JsonObject;
     const beforeKeywordCount = (beforeGen.keywords as JsonObject[]).length;
 
     const generateResponse = await analysisGenerate.POST!(
@@ -1062,7 +1081,7 @@ async function main(): Promise<void> {
     log("POST /api/workbench/analysis/generate returns a valid stub preview");
 
     // Generation must not persist: the saved analysis is unchanged afterward.
-    const afterGen = (await readJson(await workbench.GET())).analysis as JsonObject;
+    const afterGen = (await readJson(await workbench.GET(getRequest()))).analysis as JsonObject;
     assertEqual(
       (afterGen.keywords as JsonObject[]).length,
       beforeKeywordCount,
@@ -1145,7 +1164,7 @@ async function main(): Promise<void> {
     );
 
     // Snapshot persisted interview before generation to prove no-persist.
-    const beforeInterviewGen = (await readJson(await workbench.GET())).interview as JsonObject;
+    const beforeInterviewGen = (await readJson(await workbench.GET(getRequest()))).interview as JsonObject;
     const beforeInterviewQuestionCount = (beforeInterviewGen.questions as JsonObject[]).length;
 
     const interviewGenerateResponse = await interviewGenerate.POST!(
@@ -1173,7 +1192,7 @@ async function main(): Promise<void> {
     );
     log("POST /api/workbench/interview/generate returns a valid stub preview");
 
-    const afterInterviewGen = (await readJson(await workbench.GET())).interview as JsonObject;
+    const afterInterviewGen = (await readJson(await workbench.GET(getRequest()))).interview as JsonObject;
     assertEqual(
       (afterInterviewGen.questions as JsonObject[]).length,
       beforeInterviewQuestionCount,
@@ -1201,7 +1220,7 @@ async function main(): Promise<void> {
     );
 
     // Snapshot persisted review before generation to prove no-persist.
-    const beforeReviewGen = (await readJson(await workbench.GET())).review as JsonObject;
+    const beforeReviewGen = (await readJson(await workbench.GET(getRequest()))).review as JsonObject;
     const beforeImprovementCount = (beforeReviewGen.improvementPlan as JsonObject[]).length;
 
     const reviewGenerateResponse = await reviewGenerate.POST!(
@@ -1229,7 +1248,7 @@ async function main(): Promise<void> {
     );
     log("POST /api/workbench/review/generate returns a valid stub preview");
 
-    const afterReviewGen = (await readJson(await workbench.GET())).review as JsonObject;
+    const afterReviewGen = (await readJson(await workbench.GET(getRequest()))).review as JsonObject;
     assertEqual(
       (afterReviewGen.improvementPlan as JsonObject[]).length,
       beforeImprovementCount,
@@ -1270,7 +1289,9 @@ async function main(): Promise<void> {
       orderBy: [{ sortOrder: "asc" }],
     });
     assert(projectRow !== null, "a persisted resume project should exist for retrieval");
-    const hits = await evidenceIndex.retrieveEvidence(projectRow!.title, { limit: 5 });
+    const hits = await evidenceIndex.retrieveEvidence(DEFAULT_USER_ID, projectRow!.title, {
+      limit: 5,
+    });
     assert(hits.length > 0, "retrieveEvidence should return hits for a known project title");
     assertEqual(
       hits[0]?.chunk.sourceType,
@@ -1336,7 +1357,7 @@ async function main(): Promise<void> {
       workbenchJsonRequest("/api/workbench/analysis", passthroughPayload),
     );
     assertEqual(putBound.status, 200, "PUT analysis with sourceId should return 200");
-    const savedBound = (await readJson(await workbench.GET())).analysis as JsonObject;
+    const savedBound = (await readJson(await workbench.GET(getRequest()))).analysis as JsonObject;
     const savedCitation = (savedBound.citations as JsonObject[])[0];
     assertEqual(
       savedCitation?.sourceId,
@@ -1349,6 +1370,160 @@ async function main(): Promise<void> {
       "saved citation should preserve the evidence sourceType",
     );
     log("PUT /api/workbench/analysis persists citation sourceId and sourceType");
+
+    // ---- Cross-user data isolation ----
+    //
+    // Everything above ran header-less, i.e. under DEFAULT_USER_ID. These
+    // assertions declare distinct users via the (forgeable) x-user-id header and
+    // prove the data layer partitions reads/writes by userId. This is an
+    // isolation conduit, NOT authentication — the header can be spoofed.
+
+    const USER_A = "iso_user_a";
+    const USER_B = "iso_user_b";
+
+    // User A writes a full resume; User B reads empty (no cross-user leak).
+    const isolationResumePayload = {
+      resumeVersions: [
+        { name: "用户A简历", target: "隔离测试", score: "88%", updated: "2026-07-07", status: "主推" },
+      ],
+      projectExperiences: [
+        { title: "隔离项目Alpha", detail: "仅属于用户A的项目经历，用于隔离验证。", tags: ["Isolation"] },
+      ],
+      skillTags: ["IsolationSkill"],
+    };
+    const putResumeA = await resume.PUT!(
+      asUser(USER_A, { method: "PUT", body: JSON.stringify(isolationResumePayload) }),
+    );
+    assertEqual(putResumeA.status, 200, "User A PUT /api/resume should return 200");
+
+    const resumeB = await readJson(await resume.GET(asUser(USER_B)));
+    assertEqual(
+      (resumeB.resumeVersions as unknown[]).length,
+      0,
+      "User B should not see User A's resume versions",
+    );
+    assertEqual(
+      (resumeB.projectExperiences as unknown[]).length,
+      0,
+      "User B should not see User A's project experiences",
+    );
+    assertEqual(
+      (resumeB.skillTags as unknown[]).length,
+      0,
+      "User B should not see User A's skill tags",
+    );
+    // User A still reads its own resume back.
+    const resumeARead = await readJson(await resume.GET(asUser(USER_A)));
+    assertEqual(
+      (resumeARead.resumeVersions as JsonObject[])[0]?.name,
+      "用户A简历",
+      "User A should read back its own resume",
+    );
+    log("resume data is isolated per user (A writes, B reads empty)");
+
+    // User A creates a job; User B cannot list, read, patch, or delete it.
+    const isolationJobPayload = {
+      title: "用户A岗位",
+      company: "隔离公司",
+      city: "上海",
+      salary: "",
+      status: "APPLIED",
+      matchScore: 70,
+      jd: "仅属于用户A的岗位描述。",
+      summary: "",
+      strengths: [],
+      risks: [],
+      evidence: [],
+      prep: [],
+    };
+    const createJobA = await collection.POST(
+      asUser(USER_A, { method: "POST", body: JSON.stringify(isolationJobPayload) }),
+    );
+    assertEqual(createJobA.status, 201, "User A POST /api/jobs should return 201");
+    const jobAId = ((await readJson(createJobA)).job as JsonObject).id as string;
+
+    const jobsB = (await readJson(await collection.GET(asUser(USER_B)))).jobs as JsonObject[];
+    assertEqual(jobsB.length, 0, "User B jobs list should not include User A's job");
+
+    const jobBGet = await item.GET(asUser(USER_B), {
+      params: Promise.resolve({ id: jobAId }),
+    });
+    assertEqual(jobBGet.status, 404, "User B GET of User A's job should return 404");
+
+    const jobBPatch = await item.PATCH(
+      asUser(USER_B, { method: "PATCH", body: JSON.stringify({ status: "INTERVIEW" }) }),
+      { params: Promise.resolve({ id: jobAId }) },
+    );
+    assertEqual(jobBPatch.status, 404, "User B PATCH of User A's job should return 404");
+
+    const jobBDelete = await item.DELETE(asUser(USER_B), {
+      params: Promise.resolve({ id: jobAId }),
+    });
+    assertEqual(jobBDelete.status, 404, "User B DELETE of User A's job should return 404");
+
+    // User A's job survived B's attempts and is unchanged.
+    const jobAGet = await item.GET(asUser(USER_A), {
+      params: Promise.resolve({ id: jobAId }),
+    });
+    assertEqual(jobAGet.status, 200, "User A GET of its own job should return 200");
+    assertEqual(
+      ((await readJson(jobAGet)).job as JsonObject).status,
+      "APPLIED",
+      "User A's job status should be untouched by User B's PATCH attempt",
+    );
+    log("single-job routes are isolated per user (B gets 404, A's row untouched)");
+
+    // User A writes analysis; User B reads empty analysis.
+    const isolationAnalysisPayload = {
+      keywords: [{ label: "IsolationKeyword", weight: "core", score: 91 }],
+      recommendations: ["用户A的分析建议。"],
+      citations: [],
+    };
+    const putAnalysisA = await analysisWrite.PUT!(
+      asUser(USER_A, { method: "PUT", body: JSON.stringify(isolationAnalysisPayload) }),
+    );
+    assertEqual(putAnalysisA.status, 200, "User A PUT /api/workbench/analysis should return 200");
+
+    const workbenchB = await readJson(await workbench.GET(asUser(USER_B)));
+    assertEqual(
+      ((workbenchB.analysis as JsonObject).keywords as unknown[]).length,
+      0,
+      "User B should not see User A's analysis keywords",
+    );
+    log("workbench analysis is isolated per user (A writes, B reads empty)");
+
+    // RAG retrieval is user-scoped: reindex under A, then a matching query as B
+    // finds nothing while the same query as A hits A's project chunk.
+    const reindexA = await evidenceReindex.POST!(asUser(USER_A, { method: "POST" }));
+    assertEqual(reindexA.status, 200, "User A reindex should return 200");
+
+    const isoQuery = "隔离项目Alpha";
+    const hitsB = await evidenceIndex.retrieveEvidence(USER_B, isoQuery, { limit: 5 });
+    assertEqual(hitsB.length, 0, "User B retrieval should not hit User A's evidence chunks");
+    const hitsA = await evidenceIndex.retrieveEvidence(USER_A, isoQuery, { limit: 5 });
+    assert(hitsA.length > 0, "User A retrieval should hit its own evidence chunks");
+    assertEqual(
+      hitsA[0]?.chunk.sourceType,
+      "resume_project",
+      "User A's top hit should be its resume project chunk",
+    );
+    log("RAG evidence retrieval is isolated per user (A indexes, B retrieves nothing)");
+
+    // Default fallback: a header-less request resolves to DEFAULT_USER_ID and
+    // still reads the default user's data (the earlier PUT /api/resume result),
+    // so the header-less frontend keeps working unchanged.
+    const defaultResume = await readJson(await resume.GET(getRequest()));
+    assertEqual(
+      (defaultResume.resumeVersions as JsonObject[]).length,
+      2,
+      "header-less GET should resolve to DEFAULT_USER_ID and read its data",
+    );
+    assertEqual(
+      (defaultResume.resumeVersions as JsonObject[])[0]?.name,
+      "后端工程方向",
+      "header-less GET should read the default user's resume, not User A's",
+    );
+    log("header-less requests fall back to DEFAULT_USER_ID (frontend unchanged)");
   } finally {
     await prisma?.$disconnect();
     if (tempDir) {
