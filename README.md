@@ -14,6 +14,7 @@
 - Resume：简历版本、项目经历、技能标签已落库，支持 `GET /api/resume` 和 `PUT /api/resume`，`/resume` 页面可编辑保存。
 - Workbench：`Analysis / Interview / Review` 已完成可编辑持久化基线，`GET /api/workbench` 聚合读取三页数据，`PUT /api/workbench/analysis`、`PUT /api/workbench/interview`、`PUT /api/workbench/review` 分模块保存页面数据，三页支持编辑保存。
 - 上传解析入口：`/import` 页支持简历 PDF 上传 / 简历文本粘贴、JD 文本粘贴、面试记录粘贴，`POST /api/import/resume`、`POST /api/import/jd`、`POST /api/import/interview` 用规则解析生成结构化预览。预览可逐条编辑，确认后**追加**到简历库 / 岗位追踪 / 复盘（走现有写入端点，不覆盖已有数据）。解析层通过 `ParseProvider` 接口预留，后续可替换为 LLM 解析。
+- AI 分析生成（第一版仅 Analysis）：`/analysis` 页可选岗位后点「AI 生成」，`POST /api/workbench/analysis/generate` 结合岗位 JD 与简历数据生成关键词、优化建议、引用来源。生成只返回**预览**，灌进编辑器让用户审阅，确认后走现有 `PUT /api/workbench/analysis` 落库。生成走 `AnalysisProvider` 接口：配置了 `LLM_API_KEY` 用 OpenAI 兼容模型，未配置时自动降级到确定性规则桩，离线也能用。密钥仅在服务端读取，不进客户端包。
 
 ## 本地运行
 
@@ -38,4 +39,4 @@ npm run build
 
 ## 下一步
 
-简历/JD/面试记录的上传解析入口已完成（规则解析 + 预览确认后追加）。下一步做 LLM 结构化生成（匹配分析、关键词抽取、面试题生成）和 RAG 证据检索，把 `ParseProvider` 的规则实现替换为 LLM 实现。上线前还需要认证、多用户隔离、部署配置和数据备份策略。
+AI 分析生成已完成第一版（Analysis：关键词、优化建议、引用来源，LLM + 规则桩降级）。下一步把结构化生成扩展到面试题和复盘，并做 RAG 证据检索给每条建议绑定可追溯 `sourceId`，把上传解析层的 `ParseProvider` 规则实现也替换为 LLM 实现。上线前还需要认证、多用户隔离、部署配置和数据备份策略。

@@ -55,6 +55,14 @@ function importJsonRequest(path: string, body: unknown): Request {
   });
 }
 
+function generateJsonRequest(body: unknown): Request {
+  return new Request("http://local.test/api/workbench/analysis/generate", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -156,6 +164,9 @@ async function main(): Promise<void> {
       POST?: (request: Request) => Promise<Response>;
     };
     const interviewImport = (await import("../src/app/api/import/interview/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const analysisGenerate = (await import("../src/app/api/workbench/analysis/generate/route")) as {
       POST?: (request: Request) => Promise<Response>;
     };
 
@@ -934,6 +945,101 @@ async function main(): Promise<void> {
     );
     assertEqual(emptyInterviewImport.status, 400, "empty interview import should return 400");
     log("POST /api/import/interview rejects empty input");
+
+    // ---- AI analysis generation (stub path only, no network/key) ----
+
+    const analysisGen = await import("../src/lib/analysis-generate");
+    const { validateAnalysisInput } = await import("../src/lib/workbench-data");
+
+    // The stub provider is deterministic and needs no network/key. It follows
+    // the real { job, resumeSkills, resumeProjects } input shape.
+    const stubInput = {
+      job: {
+        title: "AI 产品实习生",
+        company: "云端智能",
+        city: "上海",
+        jd: "负责 RAG 证据链设计，需要 TypeScript、Next.js、Prisma 经验。",
+      },
+      resumeSkills: ["TypeScript", "Next.js", "Go"],
+      resumeProjects: [
+        { title: "AI 求职助手", detail: "用 Next.js 和 Prisma 打通持久化。", tags: ["Next.js", "Prisma"] },
+      ],
+    };
+    const stubResult = await analysisGen.stubAnalysisProvider.generate(stubInput as never);
+    assert(stubResult.keywords.length > 0, "stub generation should produce keywords");
+    assert(
+      stubResult.keywords.every(
+        (k) => Number.isInteger(k.score) && k.score >= 0 && k.score <= 100,
+      ),
+      "stub keyword scores must be integers within 0-100",
+    );
+    assert(stubResult.citations.length > 0, "stub generation should cite resume evidence");
+    assert(
+      validateAnalysisInput(stubResult).ok,
+      "stub generation output should pass validateAnalysisInput",
+    );
+    log("stubAnalysisProvider produces deterministic, valid analysis");
+
+    // Seed a job so the generate route has a real target.
+    const genJobResponse = await collection.POST(
+      jsonRequest("POST", {
+        title: "AI 产品实习生",
+        company: "云端智能",
+        city: "上海",
+        salary: "300/天",
+        status: "APPLIED",
+        matchScore: 90,
+        jd: "负责 RAG 证据链设计，需要 TypeScript、Next.js、Prisma 经验。",
+        summary: "用于验证 AI 分析生成。",
+        strengths: ["TypeScript"],
+        risks: [],
+        evidence: [],
+        prep: [],
+      }),
+    );
+    assertEqual(genJobResponse.status, 201, "seed job for generate should return 201");
+    const createdAnalysisJobId = ((await readJson(genJobResponse)).job as JsonObject).id as string;
+
+    assert(
+      typeof analysisGenerate.POST === "function",
+      "POST /api/workbench/analysis/generate should be implemented",
+    );
+
+    const missingJob = await analysisGenerate.POST!(generateJsonRequest({}));
+    assertEqual(missingJob.status, 400, "generate without jobId should return 400");
+
+    const unknownJob = await analysisGenerate.POST!(generateJsonRequest({ jobId: "does-not-exist" }));
+    assertEqual(unknownJob.status, 400, "generate with unknown jobId should return 400");
+
+    // Snapshot persisted analysis before generation to prove no-persist.
+    const beforeGen = (await readJson(await workbench.GET())).analysis as JsonObject;
+    const beforeKeywordCount = (beforeGen.keywords as JsonObject[]).length;
+
+    const generateResponse = await analysisGenerate.POST!(
+      generateJsonRequest({ jobId: createdAnalysisJobId }),
+    );
+    assertEqual(generateResponse.status, 200, "generate with valid jobId should return 200");
+    const generateBody = await readJson(generateResponse);
+    assertEqual(generateBody.source, "stub", "no-key environment should use the stub provider");
+    const generatedPreview = generateBody.preview as JsonObject;
+    assert(
+      (generatedPreview.keywords as JsonObject[]).length > 0,
+      "generate preview should include keywords",
+    );
+    assert(
+      validateAnalysisInput(generatedPreview).ok,
+      "generate preview should pass validateAnalysisInput",
+    );
+    log("POST /api/workbench/analysis/generate returns a valid stub preview");
+
+    // Generation must not persist: the saved analysis is unchanged afterward.
+    const afterGen = (await readJson(await workbench.GET())).analysis as JsonObject;
+    assertEqual(
+      (afterGen.keywords as JsonObject[]).length,
+      beforeKeywordCount,
+      "generate must not change persisted analysis keyword count",
+    );
+    log("POST /api/workbench/analysis/generate does not persist to the database");
   } finally {
     await prisma?.$disconnect();
     if (tempDir) {

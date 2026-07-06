@@ -6,7 +6,9 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-The Phase 3B upload/parsing entry slice is complete: `/import` accepts resume PDF/text, JD text, and interview-record text, parses each into a structured preview through `POST /api/import/resume`, `/jd`, `/interview`, and appends the confirmed preview to existing data through the already-verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`) — never overwriting. Rule-based parsing sits behind a `ParseProvider` boundary so an LLM implementation can replace it without touching routes or UI. PDF extraction is isolated behind a runtime-computed dynamic import of the optional `pdf-parse` package, so text-paste paths keep working even if it is absent.
+The Phase 3C LLM structured-generation slice is complete for Analysis only: `POST /api/workbench/analysis/generate` assembles a job + resume context, calls the resolved `AnalysisProvider`, validates the output with the existing `validateAnalysisInput`, and returns `{ preview, source }` without persisting. A configured `LLM_API_KEY` selects the real OpenAI-compatible LLM provider (native `fetch`, no SDK); with no key it falls back to a deterministic rule-based stub so tests and offline development always work. The `/analysis` editor gained a job picker + "AI 生成" entry that loads the preview into the draft and enters edit mode, so the user reviews before saving through the already-verified `PUT /api/workbench/analysis`. Interview/review generation and RAG evidence binding remain out of scope for this slice.
+
+The prior Phase 3B upload/parsing entry slice is complete: `/import` accepts resume PDF/text, JD text, and interview-record text, parses each into a structured preview through `POST /api/import/resume`, `/jd`, `/interview`, and appends the confirmed preview to existing data through the already-verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`) — never overwriting. Rule-based parsing sits behind a `ParseProvider` boundary so an LLM implementation can replace it without touching routes or UI. PDF extraction is isolated behind a runtime-computed dynamic import of the optional `pdf-parse` package, so text-paste paths keep working even if it is absent.
 
 ## Completed Phases
 
@@ -32,6 +34,8 @@ The Phase 3B upload/parsing entry slice is complete: `/import` accepts resume PD
 - [x] Add Workbench Prisma models, migration, seed data, `GET /api/workbench`, API verification, and dynamic DB-backed `/analysis`, `/interview`, and `/review` pages.
 - [x] Add write/edit flows for `Analysis / Interview / Review`: module-specific `PUT` routes, validation, transactional module saves, RED/GREEN API verification, and server-wrapper + client-editor page splits.
 - [x] Add the upload/parsing entry: `ParseProvider` rule-based parser + append-merge helpers, `pdf-parse`-backed PDF extraction behind an optional dynamic import, `POST /api/import/resume` `/jd` `/interview` preview routes, RED/GREEN API verification, and the `/import` page with editable preview + confirm-to-append.
+- [x] Add LLM structured analysis generation (Analysis only): `AnalysisProvider` boundary with a real OpenAI-compatible LLM provider and a deterministic rule-based stub, server-only key handling with automatic stub fallback, `POST /api/workbench/analysis/generate` preview-only route, RED/GREEN API verification (stub path, no network), and the `/analysis` "AI 生成" entry that loads a preview into the editor draft for review before saving through the existing `PUT /api/workbench/analysis`.
+- [x] Add LLM structured generation for Analysis: server-only OpenAI-compatible `llm-client.ts` (native `fetch`, no SDK), `AnalysisProvider` boundary with a real LLM provider + deterministic stub + key-based resolution in `analysis-generate.ts`, `POST /api/workbench/analysis/generate` (preview only, validated, no persist), RED/GREEN API verification against the stub path, and the `/analysis` editor "AI 生成" entry that loads a preview into the draft for review before saving.
 
 ## Decisions
 
@@ -44,12 +48,16 @@ The Phase 3B upload/parsing entry slice is complete: `/import` accepts resume PD
 - Import parsing only produces a preview; confirmed previews are appended client-side through the existing verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`), never overwriting existing data.
 - Parsing lives behind a `ParseProvider` interface so the rule-based implementation can be swapped for an LLM later without touching import routes or UI.
 - `pdf-parse` is an optional dependency loaded via a runtime-computed dynamic import; if it is absent, only the PDF upload path degrades to a paste-text fallback while JD-paste and interview-paste keep working.
+- LLM analysis generation sits behind an `AnalysisProvider` boundary (real LLM + deterministic stub) so tests and no-key development always run against the stub; `LLM_API_KEY` selects the LLM provider at request time and is read only on the server.
+- Generation produces a preview only. Persistence stays on the existing verified `PUT /api/workbench/analysis` path; the generate route never writes to the DB, and invalid model output returns 502 without overwriting saved analysis.
+- Citations produced this slice are model/stub-generated "weak evidence"; true RAG `sourceId` binding is a later P2 slice.
 
 ## Remaining Work
 
 - [ ] Add API routes and editing flows for future remaining domain models.
 - [ ] Replace the rule-based `ParseProvider` with an LLM-backed implementation.
-- [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
+- [ ] Extend LLM structured generation beyond Analysis to interview-question and review generation.
+- [ ] Add RAG evidence retrieval: chunk resume/JD/review sources and bind AI citations to a traceable `sourceId` instead of model-generated weak evidence.
 - [ ] Add authentication and multi-user isolation before real deployment.
 
 ## Verification Commands

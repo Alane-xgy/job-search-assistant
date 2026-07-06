@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Save, Trash2, Wand2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,6 +83,11 @@ export function AnalysisEditor({ initialData, loadError }: AnalysisEditorProps) 
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<{ id: string; title: string; company: string }[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [generateNotice, setGenerateNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setDisplayData(initialData);
@@ -90,6 +95,53 @@ export function AnalysisEditor({ initialData, loadError }: AnalysisEditorProps) 
       setDraft(createDraft(initialData));
     }
   }, [initialData]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/jobs")
+      .then((response) => response.json())
+      .then((data: { jobs?: { id: string; title: string; company: string }[] }) => {
+        if (active) setJobs(data.jobs ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function generateAnalysis() {
+    if (!selectedJobId) {
+      setGenerateError("请先选择一个岗位");
+      return;
+    }
+    setGenerateError(null);
+    setGenerateNotice(null);
+    setGenerating(true);
+    try {
+      const response = await fetch("/api/workbench/analysis/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: selectedJobId }),
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { preview?: AnalysisData; source?: string; error?: string }
+        | null;
+      if (!response.ok || !body?.preview) {
+        throw new Error(body?.error ?? "AI 生成失败");
+      }
+      // Load into the draft and enter edit mode so the user confirms before save.
+      setDraft(createDraft(body.preview));
+      setEditing(true);
+      setSaveError(null);
+      if (body.source === "stub") {
+        setGenerateNotice("当前未配置模型，已用示例规则生成，请审阅后再保存。");
+      }
+    } catch (error) {
+      setGenerateError(error instanceof Error ? error.message : "AI 生成失败");
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   function nextKey(prefix: string): string {
     keyCounter.current += 1;
@@ -265,10 +317,40 @@ export function AnalysisEditor({ initialData, loadError }: AnalysisEditorProps) 
                   </Button>
                 </>
               ) : (
-                <Button type="button" variant="secondary" onClick={startEditing}>
-                  <Pencil className="h-4 w-4" />
-                  编辑
-                </Button>
+                <>
+                  <select
+                    value={selectedJobId}
+                    onChange={(event) => setSelectedJobId(event.target.value)}
+                    disabled={generating}
+                    aria-label="选择用于生成分析的岗位"
+                    className="h-9 rounded-control border border-border bg-white px-2 text-[13px] text-ink outline-none transition-colors focus-visible:border-primary/55"
+                  >
+                    <option value="">选择岗位…</option>
+                    {jobs.map((job) => (
+                      <option key={job.id} value={job.id}>
+                        {job.title} — {job.company}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={generateAnalysis}
+                    disabled={generating || !selectedJobId}
+                    className={cn(generating && "opacity-70")}
+                  >
+                    {generating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Wand2 className="h-4 w-4" />
+                    )}
+                    {generating ? "生成中..." : "AI 生成"}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={startEditing}>
+                    <Pencil className="h-4 w-4" />
+                    编辑
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -277,6 +359,18 @@ export function AnalysisEditor({ initialData, loadError }: AnalysisEditorProps) 
         {saveError ? (
           <p className="m-0 mt-3 rounded-control bg-danger-soft px-3 py-2 text-[13px] font-[600] text-danger">
             {saveError}
+          </p>
+        ) : null}
+
+        {generateError ? (
+          <p className="m-0 mt-3 rounded-control bg-danger-soft px-3 py-2 text-[13px] font-[600] text-danger">
+            {generateError}
+          </p>
+        ) : null}
+
+        {generateNotice ? (
+          <p className="m-0 mt-3 rounded-control bg-surface-soft px-3 py-2 text-[13px] font-[600] text-ink-muted">
+            {generateNotice}
           </p>
         ) : null}
       </Card>

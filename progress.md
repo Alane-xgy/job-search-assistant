@@ -1,5 +1,20 @@
 # Progress
 
+## 2026-07-06 - LLM analysis generation (provider boundary + stub fallback)
+
+- Implemented the P1 LLM analysis-generation slice from `docs/superpowers/plans/2026-07-06-llm-analysis.md`, following its RED/GREEN verification order.
+- Design principle: generation only *produces a preview*; it never writes to the DB. `POST /api/workbench/analysis/generate` assembles a job + resume context, calls the resolved provider, validates the output with the existing `validateAnalysisInput`, and returns `{ preview, source }`. The client loads the preview into the `AnalysisEditor` draft and enters edit mode so the user confirms before persisting through the already-verified `PUT /api/workbench/analysis`.
+- Added `app-next/src/lib/llm-client.ts`: a minimal OpenAI-compatible chat client using native `fetch` (no SDK dependency). Reads `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` from the server env only; `hasLlmKey()` lets callers fall back to the stub. Forces `response_format: json_object`, uses a 30s abort timeout, and throws `LlmError` on any transport/status/shape failure.
+- Added `app-next/src/lib/analysis-generate.ts`: an `AnalysisProvider` interface with `llmAnalysisProvider` (real, output validated by `validateAnalysisInput`) and a deterministic `stubAnalysisProvider` (rule-based: tokenize JD, score resume skills by JD coverage, derive recommendations, cite resume projects). `resolveAnalysisProvider()` picks LLM when a key is configured, otherwise the stub; `generateAnalysis(jobId)` returns `{ data, source } | null` (null when the job is missing).
+- Created the preview-only route `app-next/src/app/api/workbench/analysis/generate/route.ts`: 400 for missing/unknown `jobId`, 502 on generation/validation failure, `{ preview, source }` on success. It delegates to `generateAnalysis` and never persists.
+- Wired the generation entry into `app-next/src/app/analysis/AnalysisEditor.tsx`: a job `<select>` (fetched from `/api/jobs`) and an "AI 生成" button in the report header; on success the preview loads into the draft and enters edit mode, with a stub-source notice when no model is configured.
+- Documented `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` in `app-next/.env` (commented, no real values); the app falls back to the stub when the key is empty so the feature works offline.
+- Fixed a compile-blocking drift from an earlier rewrite: `analysis-generate.ts` imported a non-existent `llmJsonCompletion` and called it with the wrong shape; corrected to `chatJson([...])` matching the client. Also removed a duplicate `generateJsonRequest` helper accidentally double-written in `verify-api.ts`.
+- Extended `app-next/scripts/verify-api.ts` test-first: stub-determinism + `validateAnalysisInput` assertions, and generate-route assertions covering the 400 (missing/unknown job), 200 stub preview, `source === "stub"`, and a no-persist check (`GET /api/workbench` analysis unchanged after generation). The stub path uses no network or key.
+- Verification: `npm run verify:api` passed with all existing checks plus the new stub-provider and generate-route checks. `npm run build` passed; `/api/workbench/analysis/generate` is dynamic and `/analysis` stays dynamic in the build output.
+- Scope: this slice covers Analysis generation only. Interview/review generation, RAG chunk retrieval + `sourceId` binding, auth, and multi-user isolation remain later work.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed analysis-generation slice.
+
 ## 2026-07-06 - Import parsing entry (upload/paste -> preview -> append)
 
 - Implemented the P1 upload/parsing slice from `docs/superpowers/plans/2026-07-06-import-parsing.md`, following its RED/GREEN verification order.
