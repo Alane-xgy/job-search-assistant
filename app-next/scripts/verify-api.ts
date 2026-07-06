@@ -39,6 +39,14 @@ function resumeJsonRequest(method: string, body: unknown): Request {
   });
 }
 
+function workbenchJsonRequest(path: string, body: unknown): Request {
+  return new Request(`http://local.test${path}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -124,6 +132,15 @@ async function main(): Promise<void> {
       PUT?: (request: Request) => Promise<Response>;
     };
     const workbench = await import("../src/app/api/workbench/route");
+    const analysisWrite = (await import("../src/app/api/workbench/analysis/route")) as {
+      PUT?: (request: Request) => Promise<Response>;
+    };
+    const interviewWrite = (await import("../src/app/api/workbench/interview/route")) as {
+      PUT?: (request: Request) => Promise<Response>;
+    };
+    const reviewWrite = (await import("../src/app/api/workbench/review/route")) as {
+      PUT?: (request: Request) => Promise<Response>;
+    };
 
     const initial = await collection.GET();
     assertEqual(initial.status, 200, "GET /api/jobs should return 200");
@@ -281,6 +298,206 @@ async function main(): Promise<void> {
     );
     assertEqual(seededImprovements.length, 3, "seeded improvement item count should match mock data");
     log("GET /api/workbench returns seeded Workbench data");
+
+    const updatedAnalysisPayload = {
+      keywords: [
+        { label: "Next.js", weight: "core", score: 97 },
+        { label: "Prisma", weight: "high", score: 89 },
+      ],
+      recommendations: [
+        "Document the Workbench editing flow from read persistence to editable persistence.",
+        "Explain the API verification script and transactional save helpers.",
+      ],
+      citations: [
+        {
+          source: "Project experience - AI job-search assistant",
+          quote: "Added editable Workbench persistence for Analysis, Interview, and Review.",
+          reason: "Directly supports the product baseline.",
+        },
+      ],
+    };
+
+    assert(
+      typeof analysisWrite.PUT === "function",
+      "PUT /api/workbench/analysis should be implemented",
+    );
+    const putAnalysisResponse = await analysisWrite.PUT(
+      workbenchJsonRequest("/api/workbench/analysis", updatedAnalysisPayload),
+    );
+    assertEqual(putAnalysisResponse.status, 200, "PUT /api/workbench/analysis should return 200");
+    const putAnalysis = await readJson(putAnalysisResponse);
+    const putAnalysisKeywords = putAnalysis.keywords as JsonObject[];
+    const putAnalysisRecommendations = putAnalysis.recommendations as string[];
+    const putAnalysisCitations = putAnalysis.citations as JsonObject[];
+    assertEqual(putAnalysisKeywords.length, 2, "PUT analysis should replace keywords");
+    assertEqual(putAnalysisKeywords[0]?.label, "Next.js", "PUT analysis should preserve keyword order");
+    assertEqual(putAnalysisRecommendations.length, 2, "PUT analysis should replace recommendations");
+    assertEqual(
+      putAnalysisCitations[0]?.source,
+      "Project experience - AI job-search assistant",
+      "PUT analysis should save citations",
+    );
+
+    const roundTripAnalysis = await readJson(await workbench.GET());
+    const savedAnalysis = roundTripAnalysis.analysis as JsonObject;
+    assertEqual(
+      (savedAnalysis.keywords as JsonObject[])[1]?.score,
+      89,
+      "GET /api/workbench should read saved analysis keyword score",
+    );
+    log("PUT /api/workbench/analysis replaces Analysis data");
+
+    const invalidAnalysis = await analysisWrite.PUT(
+      workbenchJsonRequest("/api/workbench/analysis", {
+        keywords: "not-an-array",
+        recommendations: [],
+        citations: [],
+      }),
+    );
+    assertEqual(invalidAnalysis.status, 400, "invalid PUT /api/workbench/analysis should return 400");
+    assert(
+      String((await readJson(invalidAnalysis)).error).includes("keywords 必须是数组"),
+      "invalid analysis payload should mention keywords",
+    );
+    log("PUT /api/workbench/analysis rejects invalid payloads");
+
+    const updatedInterviewPayload = {
+      upcomingInterviews: [
+        {
+          role: "AI product engineering intern",
+          company: "Cloud Intelligence",
+          time: "Tomorrow 10:00",
+          round: "Technical round 1",
+          focus: "RAG evidence chains, Next.js APIs, and SQLite persistence.",
+        },
+      ],
+      questions: [
+        {
+          topic: "RAG",
+          question: "How do you prove an AI suggestion comes from traceable evidence?",
+          level: "Medium-high",
+        },
+        {
+          topic: "Next.js",
+          question: "Why does the Workbench editor use module-level PUT routes?",
+          level: "Medium",
+        },
+      ],
+      focusItems: ["Review transactional saves", "Prepare the API verification walkthrough"],
+    };
+
+    assert(
+      typeof interviewWrite.PUT === "function",
+      "PUT /api/workbench/interview should be implemented",
+    );
+    const putInterviewResponse = await interviewWrite.PUT(
+      workbenchJsonRequest("/api/workbench/interview", updatedInterviewPayload),
+    );
+    assertEqual(putInterviewResponse.status, 200, "PUT /api/workbench/interview should return 200");
+    const putInterview = await readJson(putInterviewResponse);
+    const putUpcoming = putInterview.upcomingInterviews as JsonObject[];
+    const putInterviewQuestions = putInterview.questions as JsonObject[];
+    const putFocusItems = putInterview.focusItems as string[];
+    assertEqual(putUpcoming.length, 1, "PUT interview should replace upcoming interviews");
+    assertEqual(putInterviewQuestions[0]?.topic, "RAG", "PUT interview should preserve question order");
+    assertEqual(
+      putFocusItems[1],
+      "Prepare the API verification walkthrough",
+      "PUT interview should save focus items",
+    );
+
+    const roundTripInterview = await readJson(await workbench.GET());
+    const savedInterview = roundTripInterview.interview as JsonObject;
+    assertEqual(
+      (savedInterview.questions as JsonObject[])[1]?.level,
+      "Medium",
+      "GET /api/workbench should read saved interview question level",
+    );
+    log("PUT /api/workbench/interview replaces Interview data");
+
+    const invalidInterview = await interviewWrite.PUT(
+      workbenchJsonRequest("/api/workbench/interview", {
+        upcomingInterviews: [],
+        questions: [{ topic: "", question: "Missing topic", level: "Medium" }],
+        focusItems: [],
+      }),
+    );
+    assertEqual(invalidInterview.status, 400, "invalid PUT /api/workbench/interview should return 400");
+    assert(
+      String((await readJson(invalidInterview)).error).includes("questions[0].topic 不能为空"),
+      "invalid interview payload should mention topic",
+    );
+    log("PUT /api/workbench/interview rejects invalid payloads");
+
+    const updatedReviewPayload = {
+      records: [
+        {
+          company: "Cloud Intelligence",
+          role: "AI product engineering intern",
+          round: "Technical round 1",
+          result: "Waiting",
+          score: "A-",
+          issue: "Explain transactional saves and evidence chains more concisely.",
+        },
+      ],
+      questions: [
+        {
+          topic: "System design",
+          question: "How do module-level Workbench saves avoid overwriting unrelated page data?",
+        },
+      ],
+      improvementPlan: [
+        {
+          title: "Compress project explanation",
+          detail: "Describe the problem, solution, verification, and result in 90 seconds.",
+          status: "In progress",
+        },
+        {
+          title: "Prepare fallback answers",
+          detail: "Cover LLM failure, JSON validation failure, and no-evidence RAG cases.",
+          status: "Todo",
+        },
+      ],
+    };
+
+    assert(
+      typeof reviewWrite.PUT === "function",
+      "PUT /api/workbench/review should be implemented",
+    );
+    const putReviewResponse = await reviewWrite.PUT(
+      workbenchJsonRequest("/api/workbench/review", updatedReviewPayload),
+    );
+    assertEqual(putReviewResponse.status, 200, "PUT /api/workbench/review should return 200");
+    const putReview = await readJson(putReviewResponse);
+    const putRecords = putReview.records as JsonObject[];
+    const putReviewQuestions = putReview.questions as JsonObject[];
+    const putImprovements = putReview.improvementPlan as JsonObject[];
+    assertEqual(putRecords[0]?.score, "A-", "PUT review should save records");
+    assertEqual(putReviewQuestions.length, 1, "PUT review should replace questions");
+    assertEqual(putImprovements[1]?.status, "Todo", "PUT review should preserve improvement order");
+
+    const roundTripReview = await readJson(await workbench.GET());
+    const savedReview = roundTripReview.review as JsonObject;
+    assertEqual(
+      (savedReview.improvementPlan as JsonObject[])[0]?.title,
+      "Compress project explanation",
+      "GET /api/workbench should read saved improvement plan",
+    );
+    log("PUT /api/workbench/review replaces Review data");
+
+    const invalidReview = await reviewWrite.PUT(
+      workbenchJsonRequest("/api/workbench/review", {
+        records: [],
+        questions: [],
+        improvementPlan: [{ title: "Missing field", detail: "Missing status" }],
+      }),
+    );
+    assertEqual(invalidReview.status, 400, "invalid PUT /api/workbench/review should return 400");
+    assert(
+      String((await readJson(invalidReview)).error).includes("improvementPlan[0].status 必须是字符串"),
+      "invalid review payload should mention status",
+    );
+    log("PUT /api/workbench/review rejects invalid payloads");
 
     const updatedResumePayload = {
       resumeVersions: [

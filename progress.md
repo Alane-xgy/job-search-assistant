@@ -1,5 +1,29 @@
 # Progress
 
+## 2026-07-06 - Workbench editing implementation
+
+- Implemented the P0 Workbench editing slice from `docs/superpowers/plans/2026-07-06-workbench-editing.md`, following its RED/GREEN verification order.
+- Extended `app-next/scripts/verify-api.ts` test-first: added a `workbenchJsonRequest` PUT helper, imports for the three future write routes, and assertions for `PUT /api/workbench/analysis`, `/interview`, `/review` covering replace-and-round-trip through `GET /api/workbench` plus invalid-payload 400s.
+- Added validation helpers (`validateAnalysisInput` / `validateInterviewInput` / `validateReviewInput`) and transactional save helpers (`saveAnalysisData` / `saveInterviewData` / `saveReviewData`) to `app-next/src/lib/workbench-data.ts`. Each save clears and rebuilds only its module's tables inside one Prisma transaction with array-index `sortOrder`; `AnalysisKeyword.score` is validated as an integer 0-100; empty arrays are allowed so users can clear a section.
+- Created three module-specific write routes: `app-next/src/app/api/workbench/analysis/route.ts`, `interview/route.ts`, `review/route.ts`. Each parses JSON, returns stable 400 errors for invalid JSON/payloads, saves via its helper, and returns a 500 on save failure. Module-specific routes ensure saving one page does not overwrite the other two.
+- Split `/analysis`, `/interview`, and `/review` into `force-dynamic` server wrappers (`page.tsx`) that load persisted data and pass `initialData` + `loadError`, plus client editors (`AnalysisEditor.tsx`, `InterviewEditor.tsx`, `ReviewEditor.tsx`) that mirror the `ResumeEditor` pattern: read-only default, edit/cancel/save, per-row add/delete, stable ordering, save-error display, and `router.refresh()` after save. Read-mode visuals for all three pages were preserved.
+- Verification: `npm run verify:api` passed with all 26 checks (Job, Resume, Workbench read, and the new Workbench write assertions). `npm run build` passed; `/analysis`, `/interview`, `/review`, and the three new `/api/workbench/*` routes are dynamic in the build output.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed editable Workbench persistence baseline.
+
+## 2026-07-06 - Workbench editing implementation plan
+
+- User asked for an implementation plan after the project plan completion pass.
+- Interpreted the next plan as P0 from `PROJECT_PLAN.md`: editable persistence for `Analysis / Interview / Review`.
+- Read the current Workbench read-only design and implementation plan, `workbench-data.ts`, `/api/workbench`, the three Workbench pages, Resume editor/save patterns, `verify-api.ts`, types, UI controls, and seed helpers.
+- Wrote the implementation plan at `docs/superpowers/plans/2026-07-06-workbench-editing.md`.
+- Chose module-specific write routes (`PUT /api/workbench/analysis`, `/interview`, `/review`) so saving one page does not overwrite unrelated Workbench modules.
+
+## 2026-07-06 - Project plan completion pass
+
+- User asked to fill the missing project-plan sections identified during the plan review.
+- Expanded `PROJECT_PLAN.md` from a status-and-roadmap document into a fuller delivery plan with MVP acceptance criteria, prioritized milestones, AI/RAG technical approach, upload/parsing strategy, product metrics, risk table, expanded non-goals, and deeper verification/testing strategy.
+- Tried the planning-with-files `session-catchup.py` helper again; it exited without a usable report, matching the earlier behavior.
+
 ## 2026-07-06 - Workbench persistence design
 
 - User confirmed the mainline should continue with the remaining persistence work.

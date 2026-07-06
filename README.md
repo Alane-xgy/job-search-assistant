@@ -12,7 +12,7 @@
 - Phase 2：Vite React + shadcn/ui 迁移完成，保留为组件化前端参考。
 - Phase 3B：Next.js App Router、Prisma、SQLite、Job CRUD API、岗位新增/编辑/删除链路完成。
 - Resume：简历版本、项目经历、技能标签已落库，支持 `GET /api/resume` 和 `PUT /api/resume`，`/resume` 页面可编辑保存。
-- Workbench：`Analysis / Interview / Review` 已完成只读持久化基线，`GET /api/workbench` 从 SQLite 读取三页数据，`/analysis`、`/interview`、`/review` 按请求动态读库。
+- Workbench：`Analysis / Interview / Review` 已完成可编辑持久化基线，`GET /api/workbench` 聚合读取三页数据，`PUT /api/workbench/analysis`、`PUT /api/workbench/interview`、`PUT /api/workbench/review` 分模块保存页面数据，三页支持编辑保存。
 
 ## 本地运行
 
@@ -37,4 +37,4 @@ npm run build
 
 ## 下一步
 
-优先补齐 `Analysis / Interview / Review` 的编辑流与表单状态；随后做真实简历/JD 上传解析、LLM 匹配分析、关键词抽取、面试题生成和 RAG 证据检索。上线前还需要认证、多用户隔离、部署配置和数据备份策略。
+`Analysis / Interview / Review` 的编辑流与表单状态已完成；下一步做真实简历/JD 上传解析、LLM 匹配分析、关键词抽取、面试题生成和 RAG 证据检索。上线前还需要认证、多用户隔离、部署配置和数据备份策略。

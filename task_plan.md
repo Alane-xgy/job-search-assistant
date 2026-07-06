@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-The Phase 3B Workbench read-only persistence slice is complete: `Analysis / Interview / Review` are persisted in `app-next/`, read through `GET /api/workbench`, seeded into SQLite, and rendered from dynamic page-level DB reads.
+The Phase 3B Workbench editable persistence slice is complete: `Analysis / Interview / Review` are persisted in `app-next/`, read through `GET /api/workbench`, and each editable through a module-specific write route (`PUT /api/workbench/analysis`, `/interview`, `/review`). Each page is split into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, transactional module saves, and `router.refresh()`.
 
 ## Completed Phases
 
@@ -30,6 +30,7 @@ The Phase 3B Workbench read-only persistence slice is complete: `Analysis / Inte
 - [x] Split `/resume` into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, and comma-separated tag editing.
 - [x] Approve the Workbench read-only persistence design direction for `Analysis / Interview / Review`.
 - [x] Add Workbench Prisma models, migration, seed data, `GET /api/workbench`, API verification, and dynamic DB-backed `/analysis`, `/interview`, and `/review` pages.
+- [x] Add write/edit flows for `Analysis / Interview / Review`: module-specific `PUT` routes, validation, transactional module saves, RED/GREEN API verification, and server-wrapper + client-editor page splits.
 
 ## Decisions
 
@@ -42,7 +43,6 @@ The Phase 3B Workbench read-only persistence slice is complete: `Analysis / Inte
 
 ## Remaining Work
 
-- [ ] Add write/edit flows for `Analysis / Interview / Review`.
 - [ ] Add API routes and editing flows for future remaining domain models.
 - [ ] Add real resume/JD upload and parsing.
 - [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
