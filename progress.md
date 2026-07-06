@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-07-06 - Import parsing entry (upload/paste -> preview -> append)
+
+- Implemented the P1 upload/parsing slice from `docs/superpowers/plans/2026-07-06-import-parsing.md`, following its RED/GREEN verification order.
+- Design principle: parsing only *produces a preview*; it never writes to the DB. Confirmed previews are merged client-side into current data and saved through the already-verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`), so no save/validation logic was duplicated. Merges append and never overwrite; skill tags de-dupe case-insensitively.
+- Added `app-next/src/lib/parse-data.ts`: a `ParseProvider` interface with a `ruleBasedProvider` (resume text -> project experiences + skill tags; JD text -> job preview preserving full JD; interview text -> review records + questions) plus pure `mergeResumePreview` / `mergeReviewPreview` / `jobPreviewToInput` helpers. The provider boundary lets a future LLM implementation replace the rules without touching routes or UI.
+- Added `app-next/src/lib/pdf-extract.ts`: `extractPdfText` behind a runtime-computed dynamic import of the optional `pdf-parse` package. A missing package throws `PdfUnavailableError` and the route degrades to a paste-text fallback; JD-paste and interview-paste never touch this module.
+- Created three preview-only routes: `POST /api/import/resume` (multipart PDF or JSON `{text}`), `POST /api/import/jd`, and `POST /api/import/interview`. Each returns `{ preview }`, rejects empty input with 400, and returns 422 when PDF parsing is unavailable.
+- Added `/import`: a `force-dynamic` server page + `ImportWorkbench` client component with three tabs (简历导入 / JD 导入 / 面试记录导入). Each tab parses, shows an editable preview, and appends on confirm with `router.refresh()`. Added an `/import` sidebar entry with an Upload icon.
+- Extended `app-next/scripts/verify-api.ts` test-first: rule-parser unit assertions, append-merge assertions, and preview/400 assertions for the three import routes. First run failed RED on the missing `../src/app/api/import/resume/route` module; after implementation it passed GREEN.
+- Installed the optional `pdf-parse` dependency so the PDF upload path is live (not only degraded). An earlier `npm install` attempt failed because a bogus `@types/pdf-parse@^20.19.29` version was requested; the types are unnecessary given the runtime-computed dynamic import, so only `pdf-parse` was installed.
+- Verification: `npm run verify:api` passed with all Job/Resume/Workbench checks plus the new parse and import checks. `npm run build` passed; `/import` and the three `/api/import/*` routes are dynamic in the build output.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed upload/parsing baseline.
+
 ## 2026-07-06 - Workbench editing implementation
 
 - Implemented the P0 Workbench editing slice from `docs/superpowers/plans/2026-07-06-workbench-editing.md`, following its RED/GREEN verification order.

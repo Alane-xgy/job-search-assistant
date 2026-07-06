@@ -8,6 +8,7 @@ import {
   Sparkles,
   MessageSquare,
   RotateCcw,
+  Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,7 @@ const navItems = [
   { to: "/analysis", label: "AI 分析", icon: Sparkles, end: false },
   { to: "/interview", label: "面试准备", icon: MessageSquare, end: false },
   { to: "/review", label: "复盘", icon: RotateCcw, end: false },
+  { to: "/import", label: "导入解析", icon: Upload, end: false },
 ];
 
 export function Sidebar() {

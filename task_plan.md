@@ -6,7 +6,7 @@ Build the AI internship job-search assistant from presentation prototype into a 
 
 ## Current Phase
 
-The Phase 3B Workbench editable persistence slice is complete: `Analysis / Interview / Review` are persisted in `app-next/`, read through `GET /api/workbench`, and each editable through a module-specific write route (`PUT /api/workbench/analysis`, `/interview`, `/review`). Each page is split into a server data wrapper and a client editor with read-only default, edit/cancel/save, row add/delete, transactional module saves, and `router.refresh()`.
+The Phase 3B upload/parsing entry slice is complete: `/import` accepts resume PDF/text, JD text, and interview-record text, parses each into a structured preview through `POST /api/import/resume`, `/jd`, `/interview`, and appends the confirmed preview to existing data through the already-verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`) — never overwriting. Rule-based parsing sits behind a `ParseProvider` boundary so an LLM implementation can replace it without touching routes or UI. PDF extraction is isolated behind a runtime-computed dynamic import of the optional `pdf-parse` package, so text-paste paths keep working even if it is absent.
 
 ## Completed Phases
 
@@ -31,6 +31,7 @@ The Phase 3B Workbench editable persistence slice is complete: `Analysis / Inter
 - [x] Approve the Workbench read-only persistence design direction for `Analysis / Interview / Review`.
 - [x] Add Workbench Prisma models, migration, seed data, `GET /api/workbench`, API verification, and dynamic DB-backed `/analysis`, `/interview`, and `/review` pages.
 - [x] Add write/edit flows for `Analysis / Interview / Review`: module-specific `PUT` routes, validation, transactional module saves, RED/GREEN API verification, and server-wrapper + client-editor page splits.
+- [x] Add the upload/parsing entry: `ParseProvider` rule-based parser + append-merge helpers, `pdf-parse`-backed PDF extraction behind an optional dynamic import, `POST /api/import/resume` `/jd` `/interview` preview routes, RED/GREEN API verification, and the `/import` page with editable preview + confirm-to-append.
 
 ## Decisions
 
@@ -40,11 +41,14 @@ The Phase 3B Workbench editable persistence slice is complete: `Analysis / Inter
 - SQLite has no native array/JSON column in the current Prisma setup, so `strengths/risks/evidence/prep` are stored as JSON strings and converted in `src/lib/job-serialize.ts`.
 - `npm run verify:api` must use a temporary SQLite database and must not mutate `app-next/prisma/dev.db`.
 - Missing DELETE now checks existence before deleting, so normal 404 behavior does not rely on Prisma error logging.
+- Import parsing only produces a preview; confirmed previews are appended client-side through the existing verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`), never overwriting existing data.
+- Parsing lives behind a `ParseProvider` interface so the rule-based implementation can be swapped for an LLM later without touching import routes or UI.
+- `pdf-parse` is an optional dependency loaded via a runtime-computed dynamic import; if it is absent, only the PDF upload path degrades to a paste-text fallback while JD-paste and interview-paste keep working.
 
 ## Remaining Work
 
 - [ ] Add API routes and editing flows for future remaining domain models.
-- [ ] Add real resume/JD upload and parsing.
+- [ ] Replace the rule-based `ParseProvider` with an LLM-backed implementation.
 - [ ] Add LLM matching, keyword extraction, interview question generation, and RAG evidence retrieval.
 - [ ] Add authentication and multi-user isolation before real deployment.
 

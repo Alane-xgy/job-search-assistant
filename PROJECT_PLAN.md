@@ -22,6 +22,7 @@
 | AI 分析 | `/analysis` | 岗位匹配报告、关键词权重、简历优化建议、引用来源 | 已通过 `GET /api/workbench` + `PUT /api/workbench/analysis` 可编辑持久化 |
 | 面试准备 | `/interview` | 即将面试、AI 面试题、复习重点 | 已通过 `GET /api/workbench` + `PUT /api/workbench/interview` 可编辑持久化 |
 | 复盘 | `/review` | 面试记录、问题回顾、改进计划 | 已通过 `GET /api/workbench` + `PUT /api/workbench/review` 可编辑持久化 |
+| 上传解析 | `/import` | 简历 PDF/文本、JD 文本、面试记录文本的解析预览与追加 | `POST /api/import/resume`、`POST /api/import/jd`、`POST /api/import/interview` 规则解析生成预览，确认后经现有写入端点追加 |
 
 右侧 InsightPanel 随当前页面和选中岗位派生 AI 洞察。
 
@@ -29,8 +30,8 @@
 
 - 当前主应用：`app-next/`。
 - 栈：Next.js 15 App Router + React 19 + TypeScript + Tailwind + shadcn/ui 风格组件 + Prisma 6 + SQLite。
-- API：`/api/jobs` 支持 GET/POST；`/api/jobs/[id]` 支持 GET/PATCH/DELETE；`/api/resume` 支持 GET/PUT；`/api/workbench` 支持 Analysis/Interview/Review 聚合读取；`/api/workbench/analysis`、`/api/workbench/interview`、`/api/workbench/review` 各支持 PUT 分模块保存。
-- 数据：`Job`、Resume 三表、Workbench 九表均已落库。SQLite 中复合字段以 JSON 字符串保存，由 `src/lib/job-serialize.ts`、`src/lib/resume-data.ts`、`src/lib/workbench-data.ts` 统一转换。
+- API：`/api/jobs` 支持 GET/POST；`/api/jobs/[id]` 支持 GET/PATCH/DELETE；`/api/resume` 支持 GET/PUT；`/api/workbench` 支持 Analysis/Interview/Review 聚合读取；`/api/workbench/analysis`、`/api/workbench/interview`、`/api/workbench/review` 各支持 PUT 分模块保存；`/api/import/resume`、`/api/import/jd`、`/api/import/interview` 各支持 POST，把上传/粘贴文本规则解析成结构化预览（只返回预览，不写库）。
+- 数据：`Job`、Resume 三表、Workbench 九表均已落库。SQLite 中复合字段以 JSON 字符串保存，由 `src/lib/job-serialize.ts`、`src/lib/resume-data.ts`、`src/lib/workbench-data.ts` 统一转换。解析层在 `src/lib/parse-data.ts`（`ParseProvider` 接口 + 规则实现 + 追加合并纯函数），PDF 文本提取在 `src/lib/pdf-extract.ts`（动态 import 隔离可选依赖 `pdf-parse`）。
 - 验证：`npm run verify:api` 使用临时 SQLite 数据库覆盖 Job、Resume、Workbench API 行为；`npm run build` 做生产构建与类型检查。
 - 参考版本：根目录静态原型和 `web/` Vite React 版本保留为历史参考。
 
@@ -44,6 +45,7 @@
 - [x] Resume 可编辑持久化：简历版本、项目经历、技能标签落库，`GET /api/resume` / `PUT /api/resume` 打通，`/resume` 支持编辑保存。
 - [x] Workbench 只读持久化：Analysis / Interview / Review 九张表落库，`GET /api/workbench` 打通，三页按请求动态读库。
 - [x] Workbench 可编辑持久化：新增 `PUT /api/workbench/analysis`、`PUT /api/workbench/interview`、`PUT /api/workbench/review` 分模块事务保存，校验非法 payload 返回 400，三页拆成服务端数据壳 + 客户端编辑器，支持编辑/取消/保存、行增删和 `router.refresh()`。
+- [x] 上传解析入口：`/import` 页支持简历 PDF 上传 / 简历文本、JD 文本、面试记录三种输入，`POST /api/import/resume`、`POST /api/import/jd`、`POST /api/import/interview` 规则解析出结构化预览；预览可逐条编辑，确认后通过现有写入端点追加到简历库 / 岗位追踪 / 复盘，不覆盖已有数据；解析层用 `ParseProvider` 接口预留 LLM 替换，PDF 提取用动态 import 隔离可选依赖。
 
 ## 6. MVP 验收标准
 
@@ -63,7 +65,7 @@
 | 优先级 | 阶段 | 目标 | 依赖 | 预计投入 |
 |---|---|---|---|---|
 | P0 | Phase 3B 扩展：Workbench 写入 | ✅ 已完成：为 `Analysis / Interview / Review` 增加编辑态、分模块保存 API、验证脚本和错误处理。 | 现有 Workbench 九表与 `GET /api/workbench`。 | 已完成 |
-| P1 | Phase 3B 扩展：上传解析入口 | 增加简历/JD 上传或粘贴入口、解析预览、用户确认和保存链路。 | Resume/Job 已持久化。 | 1-2 天 |
+| P1 | Phase 3B 扩展：上传解析入口 | ✅ 已完成：简历 PDF/文本、JD 文本、面试记录三种输入，规则解析预览，用户确认后追加保存；解析层预留 `ParseProvider` LLM 接口。 | Resume/Job 已持久化。 | 已完成 |
 | P1 | Phase 3C：LLM 结构化生成 | 基于岗位 JD 与简历数据生成匹配分析、关键词、优化建议和面试题。 | 上传解析入口、稳定的数据结构。 | 2-3 天 |
 | P2 | Phase 3C：RAG 证据检索 | 建立简历/JD/复盘片段索引，给 AI 建议绑定可追溯证据。 | LLM 输出结构、证据数据模型。 | 2-3 天 |
 | P3 | Phase 4：产品化上线 | 加认证、多用户隔离、部署、备份、监控和权限边界。 | 单用户 MVP 稳定。 | 3-5 天 |

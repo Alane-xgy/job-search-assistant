@@ -47,6 +47,14 @@ function workbenchJsonRequest(path: string, body: unknown): Request {
   });
 }
 
+function importJsonRequest(path: string, body: unknown): Request {
+  return new Request(`http://local.test${path}`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function log(message: string): void {
   console.log(`[ok] ${message}`);
 }
@@ -140,6 +148,15 @@ async function main(): Promise<void> {
     };
     const reviewWrite = (await import("../src/app/api/workbench/review/route")) as {
       PUT?: (request: Request) => Promise<Response>;
+    };
+    const resumeImport = (await import("../src/app/api/import/resume/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const jdImport = (await import("../src/app/api/import/jd/route")) as {
+      POST?: (request: Request) => Promise<Response>;
+    };
+    const interviewImport = (await import("../src/app/api/import/interview/route")) as {
+      POST?: (request: Request) => Promise<Response>;
     };
 
     const initial = await collection.GET();
@@ -737,6 +754,186 @@ async function main(): Promise<void> {
       "missing DELETE error should be stable",
     );
     log("DELETE /api/jobs/[id] returns 404 for missing jobs");
+
+    // ---- Import parsing (rule-based preview + append merge) ----
+
+    const parseData = await import("../src/lib/parse-data");
+
+    const resumeParsePreview = parseData.ruleBasedProvider.parseResume(
+      [
+        "技能：TypeScript, React, Prisma",
+        "项目经历",
+        "AI 求职助手",
+        "- 用 Next.js 和 Prisma 打通简历持久化",
+        "- 增加 Workbench 可编辑保存",
+      ].join("\n"),
+    );
+    assert(
+      resumeParsePreview.skillTags.includes("TypeScript"),
+      "resume parse should extract inline skill tags",
+    );
+    assertEqual(
+      resumeParsePreview.projectExperiences.length,
+      1,
+      "resume parse should extract one project block",
+    );
+    assertEqual(
+      resumeParsePreview.projectExperiences[0]?.title,
+      "AI 求职助手",
+      "resume parse should use the first block line as the title",
+    );
+    log("parseResume extracts skills and project experiences");
+
+    const jdParsePreview = parseData.ruleBasedProvider.parseJd(
+      ["职位：AI 产品实习生", "公司：云端智能", "城市：上海", "负责 RAG 证据链设计。"].join("\n"),
+    );
+    assertEqual(jdParsePreview.title, "AI 产品实习生", "jd parse should read labeled title");
+    assertEqual(jdParsePreview.company, "云端智能", "jd parse should read labeled company");
+    assertEqual(jdParsePreview.city, "上海", "jd parse should read labeled city");
+    assert(jdParsePreview.jd.includes("RAG 证据链"), "jd parse should preserve full text");
+    log("parseJd reads labeled fields and preserves full text");
+
+    const interviewParsePreview = parseData.ruleBasedProvider.parseInterview(
+      ["公司：云端智能", "岗位：AI 产品实习生", "Q: 你如何保证证据可追溯？", "谈谈你的项目难点？"].join("\n"),
+    );
+    assertEqual(
+      interviewParsePreview.records.length,
+      1,
+      "interview parse should build a record from company/role",
+    );
+    assertEqual(
+      interviewParsePreview.questions.length,
+      2,
+      "interview parse should capture explicit and trailing-question lines",
+    );
+    log("parseInterview extracts records and questions");
+
+    const mergedResume = parseData.mergeResumePreview(
+      {
+        resumeVersions: [
+          { name: "主版本", target: "全栈", score: "90%", updated: "2026-07-06", status: "主推" },
+        ],
+        projectExperiences: [{ title: "旧项目", detail: "旧描述", tags: ["Next.js"] }],
+        skillTags: ["TypeScript", "React"],
+      },
+      {
+        projectExperiences: [{ title: "新项目", detail: "新描述", tags: [] }],
+        skillTags: ["React", "Prisma"],
+      },
+    );
+    assertEqual(mergedResume.resumeVersions.length, 1, "merge should keep existing resume versions");
+    assertEqual(
+      mergedResume.projectExperiences.length,
+      2,
+      "merge should append new project experiences",
+    );
+    assertEqual(
+      mergedResume.projectExperiences[0]?.title,
+      "旧项目",
+      "merge should keep existing projects before appended ones",
+    );
+    assertEqual(mergedResume.skillTags.length, 3, "merge should de-duplicate skill tags");
+    log("mergeResumePreview appends without overwriting and de-dupes skills");
+
+    const mergedReview = parseData.mergeReviewPreview(
+      {
+        records: [
+          { company: "旧公司", role: "旧岗位", round: "一面", result: "通过", score: "A", issue: "无" },
+        ],
+        questions: [{ topic: "旧主题", question: "旧问题？" }],
+        improvementPlan: [{ title: "旧计划", detail: "旧细节", status: "进行中" }],
+      },
+      {
+        records: [
+          { company: "新公司", role: "新岗位", round: "二面", result: "待反馈", score: "待评估", issue: "待复盘" },
+        ],
+        questions: [{ topic: "面试提问", question: "新问题？" }],
+      },
+    );
+    assertEqual(mergedReview.records.length, 2, "merge should append review records");
+    assertEqual(mergedReview.questions.length, 2, "merge should append review questions");
+    assertEqual(
+      mergedReview.improvementPlan.length,
+      1,
+      "merge should keep the existing improvement plan untouched",
+    );
+    log("mergeReviewPreview appends records and questions without overwriting");
+
+    // ---- Import parsing routes (preview only, no DB writes) ----
+
+    assert(
+      typeof resumeImport.POST === "function",
+      "POST /api/import/resume should be implemented",
+    );
+    const resumeImportResponse = await resumeImport.POST(
+      importJsonRequest("/api/import/resume", {
+        text: ["技能：Go, Rust", "项目经历", "分布式系统", "- 设计一致性协议"].join("\n"),
+      }),
+    );
+    assertEqual(resumeImportResponse.status, 200, "POST /api/import/resume should return 200");
+    const resumeImportBody = await readJson(resumeImportResponse);
+    const resumeImportPreview = resumeImportBody.preview as JsonObject;
+    assert(
+      (resumeImportPreview.skillTags as string[]).includes("Go"),
+      "resume import preview should include parsed skills",
+    );
+    assertEqual(
+      (resumeImportPreview.projectExperiences as JsonObject[]).length,
+      1,
+      "resume import preview should include parsed projects",
+    );
+    log("POST /api/import/resume returns a resume preview");
+
+    const emptyResumeImport = await resumeImport.POST(
+      importJsonRequest("/api/import/resume", { text: "   " }),
+    );
+    assertEqual(emptyResumeImport.status, 400, "empty resume import should return 400");
+    log("POST /api/import/resume rejects empty input");
+
+    assert(typeof jdImport.POST === "function", "POST /api/import/jd should be implemented");
+    const jdImportResponse = await jdImport.POST(
+      importJsonRequest("/api/import/jd", {
+        text: ["职位：后端实习生", "公司：数据平台", "负责服务端接口。"].join("\n"),
+      }),
+    );
+    assertEqual(jdImportResponse.status, 200, "POST /api/import/jd should return 200");
+    const jdImportPreview = (await readJson(jdImportResponse)).preview as JsonObject;
+    assertEqual(jdImportPreview.title, "后端实习生", "jd import preview should include parsed title");
+    assertEqual(jdImportPreview.company, "数据平台", "jd import preview should include parsed company");
+    log("POST /api/import/jd returns a job preview");
+
+    const emptyJdImport = await jdImport.POST(importJsonRequest("/api/import/jd", { text: "" }));
+    assertEqual(emptyJdImport.status, 400, "empty jd import should return 400");
+    log("POST /api/import/jd rejects empty input");
+
+    assert(
+      typeof interviewImport.POST === "function",
+      "POST /api/import/interview should be implemented",
+    );
+    const interviewImportResponse = await interviewImport.POST(
+      importJsonRequest("/api/import/interview", {
+        text: ["公司：数据平台", "岗位：后端实习生", "Q: 讲讲你的项目？"].join("\n"),
+      }),
+    );
+    assertEqual(interviewImportResponse.status, 200, "POST /api/import/interview should return 200");
+    const interviewImportPreview = (await readJson(interviewImportResponse)).preview as JsonObject;
+    assertEqual(
+      (interviewImportPreview.records as JsonObject[]).length,
+      1,
+      "interview import preview should include a record",
+    );
+    assertEqual(
+      (interviewImportPreview.questions as JsonObject[]).length,
+      1,
+      "interview import preview should include a question",
+    );
+    log("POST /api/import/interview returns a review preview");
+
+    const emptyInterviewImport = await interviewImport.POST(
+      importJsonRequest("/api/import/interview", { text: "" }),
+    );
+    assertEqual(emptyInterviewImport.status, 400, "empty interview import should return 400");
+    log("POST /api/import/interview rejects empty input");
   } finally {
     await prisma?.$disconnect();
     if (tempDir) {
