@@ -1,35 +1,46 @@
 import { PrismaClient } from "@prisma/client";
-import { jobs } from "../src/data/mock";
+import { seedAll } from "./seed-data";
 
-// Seed the DB with the original mock jobs, preserving their dashboard order.
-// Idempotent: clears the Job table first so re-running gives a clean baseline.
+// Seed the local DB with deterministic baseline data.
+// Re-running this script clears and recreates the seeded tables.
 const prisma = new PrismaClient();
 
 async function main() {
-  await prisma.job.deleteMany();
+  await seedAll(prisma);
 
-  for (const [index, job] of jobs.entries()) {
-    await prisma.job.create({
-      data: {
-        title: job.title,
-        company: job.company,
-        city: job.city,
-        salary: job.salary,
-        status: job.status,
-        matchScore: job.matchScore,
-        jd: job.jd,
-        summary: job.summary,
-        strengths: JSON.stringify(job.strengths),
-        risks: JSON.stringify(job.risks),
-        evidence: JSON.stringify(job.evidence),
-        prep: JSON.stringify(job.prep),
-        sortOrder: index,
-      },
-    });
-  }
+  const [
+    jobCount,
+    resumeVersionCount,
+    projectExperienceCount,
+    skillTagCount,
+    analysisKeywordCount,
+    analysisRecommendationCount,
+    analysisCitationCount,
+    upcomingInterviewCount,
+    interviewQuestionCount,
+    interviewFocusItemCount,
+    reviewRecordCount,
+    reviewQuestionCount,
+    improvementItemCount,
+  ] = await Promise.all([
+    prisma.job.count(),
+    prisma.resumeVersion.count(),
+    prisma.projectExperience.count(),
+    prisma.skillTag.count(),
+    prisma.analysisKeyword.count(),
+    prisma.analysisRecommendation.count(),
+    prisma.analysisCitation.count(),
+    prisma.upcomingInterview.count(),
+    prisma.interviewQuestion.count(),
+    prisma.interviewFocusItem.count(),
+    prisma.reviewRecord.count(),
+    prisma.reviewQuestion.count(),
+    prisma.improvementItem.count(),
+  ]);
 
-  const count = await prisma.job.count();
-  console.log(`Seeded ${count} jobs.`);
+  console.log(
+    `Seeded ${jobCount} jobs, ${resumeVersionCount} resume versions, ${projectExperienceCount} project experiences, ${skillTagCount} skill tags, ${analysisKeywordCount} analysis keywords, ${analysisRecommendationCount} analysis recommendations, ${analysisCitationCount} analysis citations, ${upcomingInterviewCount} upcoming interviews, ${interviewQuestionCount} interview questions, ${interviewFocusItemCount} interview focus items, ${reviewRecordCount} review records, ${reviewQuestionCount} review questions, ${improvementItemCount} improvement items.`,
+  );
 }
 
 main()

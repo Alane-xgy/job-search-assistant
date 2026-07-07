@@ -13,8 +13,27 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Data-isolation owner. NOT an auth principal — the current user is declared
+// via the (forgeable) x-user-id header, see src/lib/current-user.ts. Every
+// business table carries userId and every query is scoped by it, so data is
+// partitioned per user even though identity is not yet verified.
+//
+// The "default_user" default matches DEFAULT_USER_ID (current-user.ts) and the
+// migration backfill, so header-less requests keep resolving to the seeded
+// baseline and the frontend needs no change.
+//
+// userId is a plain scalar (no FK relation) so the isolation layer stays a
+// single additive ADD COLUMN migration on SQLite; enforcing referential
+// integrity is deferred to the later authentication slice.
+model User {
+  id        String   @id @default(cuid())
+  name      String   @default("")
+  createdAt DateTime @default(now())
+}
+
 model Job {
   id         String   @id @default(cuid())
+  userId     String   @default("default_user")
   title      String
   company    String
   city       String
@@ -35,4 +54,189 @@ model Job {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ResumeVersion {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  name      String
+  target    String
+  score     String
+  updated   String
+  status    String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ProjectExperience {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  title     String
+  detail    String
+  tags      String   @default("[]")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model SkillTag {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  label     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model AnalysisKeyword {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  label     String
+  weight    String
+  score     Int
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model AnalysisRecommendation {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model AnalysisCitation {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  source    String
+  quote     String
+  reason    String
+  // RAG traceability: when a citation is bound to a real evidence chunk,
+  // sourceId is that EvidenceChunk.id and sourceType echoes its kind. Empty
+  // strings mean the citation is model-generated "weak evidence" (待验证).
+  sourceId   String  @default("")
+  sourceType String  @default("")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model UpcomingInterview {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  role      String
+  company   String
+  time      String
+  round     String
+  focus     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model InterviewQuestion {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  topic     String
+  question  String
+  level     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model InterviewFocusItem {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ReviewRecord {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  company   String
+  role      String
+  round     String
+  result    String
+  score     String
+  issue     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ReviewQuestion {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  topic     String
+  question  String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ImprovementItem {
+  id        String   @id @default(cuid())
+  userId    String   @default("default_user")
+  title     String
+  detail    String
+  status    String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// Retrievable evidence fragments for RAG. rebuildEvidenceIndex() clears and
+// rebuilds these rows from resume/skill/review data; indexJobJd() adds per-job
+// JD fragments. Generation retrieves the best-matching chunk so AI citations
+// carry a traceable sourceId back to the real source row.
+model EvidenceChunk {
+  id         String   @id @default(cuid())
+  userId     String   @default("default_user")
+  sourceType String // "resume_project" | "skill" | "jd" | "review"
+  sourceId   String // originating row id; synthetic id for aggregates
+  sourceRef  String // human-readable source label, e.g. "项目经历 · AI 求职助手"
+  content    String // fragment body (retrieved and quoted)
+  keywords   String   @default("[]") // JSON string of pre-extracted lowercased keywords
+  jobId      String? // JD fragments bind to a job; others are global (null)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@index([jobId])
+  @@index([sourceType])
 }

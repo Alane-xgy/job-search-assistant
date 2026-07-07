@@ -1,5 +1,111 @@
 # Progress
 
+## 2026-07-07 - RAG evidence retrieval (EvidenceChunk + traceable sourceId)
+
+- Implemented slice B of `docs/superpowers/plans/2026-07-07-generation-and-rag.md`: replaced the model/stub-fabricated "weak evidence" citations with retrieval-bound citations that carry a traceable `sourceId` back to a real source row. Scope confirmed with the user as **Analysis-only** strong binding; interview/review keep their existing output shape and reuse the same index as infrastructure.
+- Schema: added the `EvidenceChunk` model (`sourceType` / `sourceId` / `sourceRef` / `content` / `keywords` JSON / optional `jobId` / `sortOrder`, indexed on `jobId` and `sourceType`) and two backward-compatible columns on `AnalysisCitation` (`sourceId` / `sourceType`, default `""`). Migration `20260707120000_add_evidence_chunks` applied to `dev.db`; Prisma Client regenerated.
+- Added `app-next/src/lib/evidence-index.ts`: `rebuildEvidenceIndex(client?)` clears and rebuilds global chunks (resume projects, skills, review records/questions) directly from raw Prisma rows so each chunk keeps its originating row `id`; `indexJobJd(jobId)` splits a job JD into paragraph chunks lazily; `retrieveEvidence(query, { jobId, limit })` scores candidates by keyword overlap. `score` is the raw integer overlap count (so `score >= 1` means "at least one shared keyword" regardless of chunk size) and a log-normalized `rank` is used for ordering only — this fixes a real bug where CJK phrase tokens would normalize below a fractional threshold and drop true matches to 待验证.
+- Accepting a Prisma handle on `rebuildEvidenceIndex` (defaulting to the app singleton, typed via a `Pick`ed `EvidenceIndexPrisma`) lets the seed script rebuild through its own client without a second singleton.
+- Generation binding: `analysis-generate.ts` now calls `indexJobJd(jobId)` then `bindCitations()` after the provider runs. Each candidate citation is matched against the index; a hit rewrites it to quote the real chunk and anchors `sourceId` to the `EvidenceChunk.id` (with `sourceType`), while a miss is labeled `（待验证）` and never pretends to be sourced. This is provider-agnostic — both the stub and a real LLM go through the same binding.
+- Validation passthrough: `validateAnalysisInput` reads optional `sourceId` / `sourceType` (present-only, must be strings) and `getAnalysisData` / `saveAnalysisData` round-trip them, so a traceable citation survives `PUT` → `GET`. `AnalysisCitation` in `types.ts` gained the two optional fields.
+- Added `POST /api/evidence/reindex` (`force-dynamic`) to rebuild the global index on demand, and `seedEvidenceIndex` in `seed-data.ts` wired into `seedAll` so a fresh seed produces retrievable chunks.
+- Frontend: `AnalysisEditor` read-only citation cards now show a 可追溯 badge when `sourceId` is present and a 待验证 badge otherwise, satisfying the plan's "no unsourced suggestion may masquerade as evidence" acceptance.
+- Extended `scripts/verify-api.ts` test-first (RED → GREEN): reindex produces chunks each with non-empty `sourceId`/`sourceType`; `retrieveEvidence` top hit for a project title anchors to that project row; generated citations are either evidence-bound (with a `sourceId` that exists in `EvidenceChunk` — no orphans) or 待验证; and `sourceId`/`sourceType` survive the `PUT /api/workbench/analysis` round-trip.
+- Verification: `npm run verify:api` passed with all prior checks plus the four new RAG checks; `npm run build` passed with `/api/evidence/reindex` dynamic; `npm run db:migrate` + `npm run db:seed` applied the migration and reseeded `dev.db` (now including evidence chunks).
+- Debug notes: a first `build` failed on a duplicate `indexJobJd` import (removed); the first `verify:api` failed because Prisma Client had not been regenerated after the schema change (`createMany` rejected `sourceId`) — regenerating the client fixed it. The classifier was intermittently unavailable during this slice, so the verification commands were run manually in the terminal.
+- Scope: interview/review citations, vector-based retrieval, auth, and multi-user isolation remain later work.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed RAG evidence-retrieval slice.
+
+## 2026-07-07 - Extend generation to interview and review
+
+- Implemented slice A of `docs/superpowers/plans/2026-07-07-generation-and-rag.md`: extended LLM structured generation from Analysis to Interview and Review, following the same provider-boundary + stub-fallback + preview-only + RED/GREEN rhythm.
+- Added `app-next/src/lib/generation.ts` as a shared-helper module (`tokenize`, `clampScore`, generic `resolveProvider(llm, stub)`) so the three generation modules stay symmetric without duplicating the `hasLlmKey()` branch. Refactored `analysis-generate.ts` to consume it; behavior unchanged, guarded by the existing `verify:api` analysis assertions.
+- Added `app-next/src/lib/interview-generate.ts` and `review-generate.ts`, each mirroring `analysis-generate.ts`: a provider interface, a deterministic rule-based stub, a real LLM provider (output validated by the existing `validateInterviewInput` / `validateReviewInput`), `resolve*Provider()`, `build*Input(jobId)`, and `generate*(jobId)`.
+- Generation scope is deliberately narrow: interview generates only `questions` + `focusItems` (leaving `upcomingInterviews` empty — that is the user's own schedule); review generates only `questions` + `improvementPlan` (leaving `records` empty — those are the user's real interview outcomes). The stub intersects JD tokens with resume skills/project tags to derive topics and derives the improvement plan from the JD-vs-resume gap, with a fallback item so it always produces at least one entry.
+- Created the two preview-only routes `app-next/src/app/api/workbench/interview/generate/route.ts` and `review/generate/route.ts`, symmetric to the analysis generate route: 400 for missing/unknown `jobId`, 502 on generation/validation failure, `{ preview, source }` on success, `force-dynamic`, never persisting.
+- Wired the generation entry into `InterviewEditor.tsx` and `ReviewEditor.tsx`: a job `<select>` (fetched from `/api/jobs`) + "AI 生成" button in the non-editing header, loading the preview into the draft and entering edit mode with a stub-source notice; the interview flow preserves the user's own `upcomingInterviews` and only replaces the generated sections.
+- Extended `app-next/scripts/verify-api.ts` test-first: stub-determinism + `validate*Input` assertions for both modules (asserting the user-owned sections stay empty), and generate-route assertions covering 400 (missing/unknown job), 200 stub preview, `source === "stub"`, valid preview, and a no-persist check (`GET /api/workbench` module count unchanged after generation). Both paths use no network or key. Cleaned up two duplicate request-builder helpers left from an intermediate edit, keeping only `interviewGenerateJsonRequest` / `reviewGenerateJsonRequest`.
+- Verification: `npm run verify:api` passed with all existing checks plus the four new interview/review checks; `npm run build` passed with `/api/workbench/interview/generate` and `/api/workbench/review/generate` dynamic in the build output.
+- Scope: RAG chunk retrieval + `sourceId` binding (slice B), auth, and multi-user isolation remain later work.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed interview/review generation slice.
+
+## 2026-07-06 - LLM analysis generation (provider boundary + stub fallback)
+
+- Implemented the P1 LLM analysis-generation slice from `docs/superpowers/plans/2026-07-06-llm-analysis.md`, following its RED/GREEN verification order.
+- Design principle: generation only *produces a preview*; it never writes to the DB. `POST /api/workbench/analysis/generate` assembles a job + resume context, calls the resolved provider, validates the output with the existing `validateAnalysisInput`, and returns `{ preview, source }`. The client loads the preview into the `AnalysisEditor` draft and enters edit mode so the user confirms before persisting through the already-verified `PUT /api/workbench/analysis`.
+- Added `app-next/src/lib/llm-client.ts`: a minimal OpenAI-compatible chat client using native `fetch` (no SDK dependency). Reads `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` from the server env only; `hasLlmKey()` lets callers fall back to the stub. Forces `response_format: json_object`, uses a 30s abort timeout, and throws `LlmError` on any transport/status/shape failure.
+- Added `app-next/src/lib/analysis-generate.ts`: an `AnalysisProvider` interface with `llmAnalysisProvider` (real, output validated by `validateAnalysisInput`) and a deterministic `stubAnalysisProvider` (rule-based: tokenize JD, score resume skills by JD coverage, derive recommendations, cite resume projects). `resolveAnalysisProvider()` picks LLM when a key is configured, otherwise the stub; `generateAnalysis(jobId)` returns `{ data, source } | null` (null when the job is missing).
+- Created the preview-only route `app-next/src/app/api/workbench/analysis/generate/route.ts`: 400 for missing/unknown `jobId`, 502 on generation/validation failure, `{ preview, source }` on success. It delegates to `generateAnalysis` and never persists.
+- Wired the generation entry into `app-next/src/app/analysis/AnalysisEditor.tsx`: a job `<select>` (fetched from `/api/jobs`) and an "AI 生成" button in the report header; on success the preview loads into the draft and enters edit mode, with a stub-source notice when no model is configured.
+- Documented `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` in `app-next/.env` (commented, no real values); the app falls back to the stub when the key is empty so the feature works offline.
+- Fixed a compile-blocking drift from an earlier rewrite: `analysis-generate.ts` imported a non-existent `llmJsonCompletion` and called it with the wrong shape; corrected to `chatJson([...])` matching the client. Also removed a duplicate `generateJsonRequest` helper accidentally double-written in `verify-api.ts`.
+- Extended `app-next/scripts/verify-api.ts` test-first: stub-determinism + `validateAnalysisInput` assertions, and generate-route assertions covering the 400 (missing/unknown job), 200 stub preview, `source === "stub"`, and a no-persist check (`GET /api/workbench` analysis unchanged after generation). The stub path uses no network or key.
+- Verification: `npm run verify:api` passed with all existing checks plus the new stub-provider and generate-route checks. `npm run build` passed; `/api/workbench/analysis/generate` is dynamic and `/analysis` stays dynamic in the build output.
+- Scope: this slice covers Analysis generation only. Interview/review generation, RAG chunk retrieval + `sourceId` binding, auth, and multi-user isolation remain later work.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed analysis-generation slice.
+
+## 2026-07-06 - Import parsing entry (upload/paste -> preview -> append)
+
+- Implemented the P1 upload/parsing slice from `docs/superpowers/plans/2026-07-06-import-parsing.md`, following its RED/GREEN verification order.
+- Design principle: parsing only *produces a preview*; it never writes to the DB. Confirmed previews are merged client-side into current data and saved through the already-verified write endpoints (`PUT /api/resume`, `POST /api/jobs`, `PUT /api/workbench/review`), so no save/validation logic was duplicated. Merges append and never overwrite; skill tags de-dupe case-insensitively.
+- Added `app-next/src/lib/parse-data.ts`: a `ParseProvider` interface with a `ruleBasedProvider` (resume text -> project experiences + skill tags; JD text -> job preview preserving full JD; interview text -> review records + questions) plus pure `mergeResumePreview` / `mergeReviewPreview` / `jobPreviewToInput` helpers. The provider boundary lets a future LLM implementation replace the rules without touching routes or UI.
+- Added `app-next/src/lib/pdf-extract.ts`: `extractPdfText` behind a runtime-computed dynamic import of the optional `pdf-parse` package. A missing package throws `PdfUnavailableError` and the route degrades to a paste-text fallback; JD-paste and interview-paste never touch this module.
+- Created three preview-only routes: `POST /api/import/resume` (multipart PDF or JSON `{text}`), `POST /api/import/jd`, and `POST /api/import/interview`. Each returns `{ preview }`, rejects empty input with 400, and returns 422 when PDF parsing is unavailable.
+- Added `/import`: a `force-dynamic` server page + `ImportWorkbench` client component with three tabs (简历导入 / JD 导入 / 面试记录导入). Each tab parses, shows an editable preview, and appends on confirm with `router.refresh()`. Added an `/import` sidebar entry with an Upload icon.
+- Extended `app-next/scripts/verify-api.ts` test-first: rule-parser unit assertions, append-merge assertions, and preview/400 assertions for the three import routes. First run failed RED on the missing `../src/app/api/import/resume/route` module; after implementation it passed GREEN.
+- Installed the optional `pdf-parse` dependency so the PDF upload path is live (not only degraded). An earlier `npm install` attempt failed because a bogus `@types/pdf-parse@^20.19.29` version was requested; the types are unnecessary given the runtime-computed dynamic import, so only `pdf-parse` was installed.
+- Verification: `npm run verify:api` passed with all Job/Resume/Workbench checks plus the new parse and import checks. `npm run build` passed; `/import` and the three `/api/import/*` routes are dynamic in the build output.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed upload/parsing baseline.
+
+## 2026-07-06 - Workbench editing implementation
+
+- Implemented the P0 Workbench editing slice from `docs/superpowers/plans/2026-07-06-workbench-editing.md`, following its RED/GREEN verification order.
+- Extended `app-next/scripts/verify-api.ts` test-first: added a `workbenchJsonRequest` PUT helper, imports for the three future write routes, and assertions for `PUT /api/workbench/analysis`, `/interview`, `/review` covering replace-and-round-trip through `GET /api/workbench` plus invalid-payload 400s.
+- Added validation helpers (`validateAnalysisInput` / `validateInterviewInput` / `validateReviewInput`) and transactional save helpers (`saveAnalysisData` / `saveInterviewData` / `saveReviewData`) to `app-next/src/lib/workbench-data.ts`. Each save clears and rebuilds only its module's tables inside one Prisma transaction with array-index `sortOrder`; `AnalysisKeyword.score` is validated as an integer 0-100; empty arrays are allowed so users can clear a section.
+- Created three module-specific write routes: `app-next/src/app/api/workbench/analysis/route.ts`, `interview/route.ts`, `review/route.ts`. Each parses JSON, returns stable 400 errors for invalid JSON/payloads, saves via its helper, and returns a 500 on save failure. Module-specific routes ensure saving one page does not overwrite the other two.
+- Split `/analysis`, `/interview`, and `/review` into `force-dynamic` server wrappers (`page.tsx`) that load persisted data and pass `initialData` + `loadError`, plus client editors (`AnalysisEditor.tsx`, `InterviewEditor.tsx`, `ReviewEditor.tsx`) that mirror the `ResumeEditor` pattern: read-only default, edit/cancel/save, per-row add/delete, stable ordering, save-error display, and `router.refresh()` after save. Read-mode visuals for all three pages were preserved.
+- Verification: `npm run verify:api` passed with all 26 checks (Job, Resume, Workbench read, and the new Workbench write assertions). `npm run build` passed; `/analysis`, `/interview`, `/review`, and the three new `/api/workbench/*` routes are dynamic in the build output.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and this file with the completed editable Workbench persistence baseline.
+
+## 2026-07-06 - Workbench editing implementation plan
+
+- User asked for an implementation plan after the project plan completion pass.
+- Interpreted the next plan as P0 from `PROJECT_PLAN.md`: editable persistence for `Analysis / Interview / Review`.
+- Read the current Workbench read-only design and implementation plan, `workbench-data.ts`, `/api/workbench`, the three Workbench pages, Resume editor/save patterns, `verify-api.ts`, types, UI controls, and seed helpers.
+- Wrote the implementation plan at `docs/superpowers/plans/2026-07-06-workbench-editing.md`.
+- Chose module-specific write routes (`PUT /api/workbench/analysis`, `/interview`, `/review`) so saving one page does not overwrite unrelated Workbench modules.
+
+## 2026-07-06 - Project plan completion pass
+
+- User asked to fill the missing project-plan sections identified during the plan review.
+- Expanded `PROJECT_PLAN.md` from a status-and-roadmap document into a fuller delivery plan with MVP acceptance criteria, prioritized milestones, AI/RAG technical approach, upload/parsing strategy, product metrics, risk table, expanded non-goals, and deeper verification/testing strategy.
+- Tried the planning-with-files `session-catchup.py` helper again; it exited without a usable report, matching the earlier behavior.
+
+## 2026-07-06 - Workbench persistence design
+
+- User confirmed the mainline should continue with the remaining persistence work.
+- Proposed and received approval for a read-only persistence baseline for `Analysis / Interview / Review`: persist the current displayed collections, add a `GET /api/workbench` aggregate endpoint, update the three pages to read from SQLite, and keep editors, upload parsing, real LLM/RAG, auth, and redesign out of scope.
+- Wrote the design spec at `docs/superpowers/specs/2026-07-06-workbench-persistence-design.md`.
+- Wrote the implementation plan at `docs/superpowers/plans/2026-07-06-workbench-persistence.md`; execution will start with a RED `verify:api` check for missing `GET /api/workbench`.
+- Followed TDD: added Workbench assertions to `app-next/scripts/verify-api.ts`, ran `npm run verify:api`, and observed the expected RED failure on missing `src/app/api/workbench/route`.
+- Added Workbench Prisma models, migration `20260706010000_add_workbench_persistence`, `seedWorkbenchData`, `src/lib/workbench-data.ts`, and `GET /api/workbench`.
+- Ran `npm run db:generate`; Prisma Client generated successfully with the existing Prisma config deprecation warning.
+- Ran `npm run verify:api`; result: passed with fresh and seeded Workbench checks plus existing Job/Resume checks.
+- Updated `/analysis`, `/interview`, and `/review` to `force-dynamic` server pages that read from `workbench-data.ts` instead of mock arrays.
+- Ran `npm run build`; result: passed, and `/analysis`, `/interview`, `/review`, and `/api/workbench` are dynamic routes.
+- Ran `npm run db:migrate` and `npm run db:seed`; dev SQLite now has the Workbench tables and seeded rows.
+- Synchronized `README.md`, `PROJECT_PLAN.md`, `task_plan.md`, and `progress.md` with the completed Workbench read-only persistence baseline.
+
+## 2026-07-06 - Resume write API and editor
+
+- Extended `app-next/scripts/verify-api.ts` test-first with `PUT /api/resume` success, GET round-trip after write, and invalid payload returning 400. The first run failed as expected on missing `PUT /api/resume`.
+- Added `validateResumeInput` and `saveResumeData` in `app-next/src/lib/resume-data.ts`. Saving validates the full structured payload, then uses one Prisma transaction to clear and rebuild `ResumeVersion`, `ProjectExperience`, and `SkillTag` rows with array-index `sortOrder`.
+- Added `PUT` to `app-next/src/app/api/resume/route.ts`, keeping `GET` intact and returning stable 400 errors for invalid JSON/payloads.
+- Split `/resume`: `page.tsx` now only loads persisted data as a dynamic server wrapper, and `ResumeEditor.tsx` owns the read-only display plus edit/cancel/save interactions.
+- The editor supports adding/deleting resume version rows and project rows. Project tags and skill tags edit as comma-separated text and are converted back to arrays before saving.
+- Verification: `npm run verify:api` passed. Verification: `npm run build` passed; `/api/resume` and `/resume` are dynamic routes in the build output.
+- Note: an attempted full-file delete patch for `page.tsx` was rejected by auto-review with a 429; continued with a safer update patch that preserved the file and replaced only its contents.
+
 ## 2026-07-05 - Resume persistence planning
 
 - Resumed after Phase 3B closeout; confirmed `master` is synced with `origin/master` and has no working tree changes.
@@ -8,6 +114,18 @@
 - Wrote the Resume persistence baseline design spec at `docs/superpowers/specs/2026-07-05-resume-persistence-design.md`.
 - Wrote the Resume persistence implementation plan at `docs/superpowers/plans/2026-07-05-resume-persistence.md`.
 - Tried the planning-with-files `session-catchup.py` helper once, but it exited without a usable report; proceeding from committed planning files and git status instead.
+
+## 2026-07-05 - Resume persistence implementation
+
+- Implemented the Resume persistence baseline from the committed plan, following its RED/GREEN verification steps.
+- Added `ResumeVersion`, `ProjectExperience`, and `SkillTag` models to `app-next/prisma/schema.prisma` and the matching migration `prisma/migrations/20260705160000_add_resume_persistence/migration.sql`.
+- Added `app-next/src/lib/resume-data.ts` (`getResumeData`, row converters, centralized `tags` JSON parsing) and the read-only `GET /api/resume` route at `app-next/src/app/api/resume/route.ts`.
+- Added deterministic seed helpers in `app-next/prisma/seed-data.ts` (`seedJobs` / `seedResumeData` / `seedAll`) and refactored `prisma/seed.ts` to call them and report counts.
+- Extended `app-next/scripts/verify-api.ts` with empty-database Resume assertions, seeded Resume assertions (3 versions, 3 projects, 11 skill tags, tag array + ordering), keeping all existing Job checks.
+- Reworked `app-next/src/app/resume/page.tsx` into an async server component that reads persisted data through `getResumeData()`, added a visible error card, and set `export const dynamic = "force-dynamic"` so `/resume` reads the DB per request instead of being statically prerendered.
+- Applied the new migration to `prisma/dev.db` and re-seeded it (4 jobs, 3 resume versions, 3 project experiences, 11 skill tags).
+- Verification: `npm run verify:api` passed with the new Resume checks and all Job checks; `npm run build` passed and `/resume` is now marked dynamic (ƒ).
+- Note: an earlier attempt to `git add` with backslash paths under this bash shell did not actually commit; re-committed all work with forward-slash paths and confirmed `git log` / clean tree afterward. Commit `1ec7892`.
 
 ## 2026-07-04
 

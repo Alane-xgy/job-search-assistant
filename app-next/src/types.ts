@@ -59,6 +59,11 @@ export interface AnalysisCitation {
   source: string;
   quote: string;
   reason: string;
+  // RAG traceability: set when the citation is bound to a real evidence chunk.
+  // sourceId is the EvidenceChunk id; sourceType echoes its kind. Absent/empty
+  // means model-generated weak evidence (待验证).
+  sourceId?: string;
+  sourceType?: string;
 }
 
 export interface UpcomingInterview {
